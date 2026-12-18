@@ -5,6 +5,7 @@ const Config = {
     login: {
         oidcAuthorizationEndpoint: "https://${IDM_HOST}/realms/${IAM_REALM}/protocol/openid-connect/auth",
         oidcTokenEndpoint: "https://${IDM_HOST}/realms/${IAM_REALM}/protocol/openid-connect/token",
+        oidcRevocationEndpoint: "https://${IDM_HOST}/realms/${IAM_REALM}/protocol/openid-connect/revoke",
         oidcClientId: "${OIDC_CLIENT_ID}",
         oidcRedirectUri: "${OIDC_REDIRECT_URI}",
         oidcScope: "profile email openid",
