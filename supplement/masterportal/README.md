@@ -72,6 +72,13 @@ supplement/masterportal/
 | `INTERCEPTOR_URL_REGEX` | `https://(geoportal|<host-prefix>)[.]<domain-mit-[.]>/` |
 | `PORTAL_BACKEND_ORIGIN` | `https://geoportal.${ADDON_DOMAIN}` |
 
+Abmelden: `oidcRevocationEndpoint` im Login-Block ist gesetzt, damit der
+Logout-Knopf Access- und Refresh-Token bei Keycloak widerruft. Der Widerruf des
+Refresh-Tokens beendet die Keycloak-Sitzung; der nächste Login fragt wieder nach
+Benutzer und Kennwort. Ohne den Eintrag löscht das Portal nur seine eigenen
+Cookies, die Keycloak-Sitzung bleibt bestehen und der nächste Login meldet ohne
+Rückfrage dasselbe Konto an. Ein Wechsel des Kontos ist dann nicht möglich.
+
 ## Eigene Konfigurationsdateien und Proxy-Regel
 
 Das nginx im Masterportal-Pod leitet genau diese Pfade an das CIVITAS-Portal-
