@@ -46,6 +46,8 @@ export class JosmDatei {
   /** Neue Stützpunkte nach Lage: Benachbarte Flächen teilen sich ihre Ecken */
   readonly #ecken = new Map<string, number>();
   readonly #geschrieben = new Set<number>();
+  /** Einträge des laufenden Objekts, um sie bei Überlänge zurückzunehmen */
+  #seit: { ecken: string[]; geschrieben: number[] } = { ecken: [], geschrieben: [] };
 
   constructor(geteilt: ReadonlySet<number>) {
     this.#geteilt = geteilt;
@@ -53,15 +55,16 @@ export class JosmDatei {
 
   /** Nimmt das Objekt auf; `false`: Die Datei würde größer als `max` und bleibt unverändert. */
   fuegeHinzu(o: JosmObjekt, max = MAX_ELEMENTE): boolean {
-    const vorher = { naechste: this.#naechste, zeilen: TYPEN.map((t) => this.#zeilen[t].length), elemente: this.elemente, frei: this.frei, ecken: new Set(this.#ecken.keys()), geschrieben: new Set(this.#geschrieben) };
+    const vorher = { naechste: this.#naechste, zeilen: TYPEN.map((t) => this.#zeilen[t].length), elemente: this.elemente, frei: this.frei };
+    this.#seit = { ecken: [], geschrieben: [] };
     this.#schreibe(o);
     if (this.elemente <= max) return true;
     this.#naechste = vorher.naechste;
     TYPEN.forEach((t, i) => (this.#zeilen[t].length = vorher.zeilen[i]));
     this.elemente = vorher.elemente;
     this.frei = vorher.frei;
-    for (const e of [...this.#ecken.keys()]) if (!vorher.ecken.has(e)) this.#ecken.delete(e);
-    for (const g of [...this.#geschrieben]) if (!vorher.geschrieben.has(g)) this.#geschrieben.delete(g);
+    for (const e of this.#seit.ecken) this.#ecken.delete(e);
+    for (const g of this.#seit.geschrieben) this.#geschrieben.delete(g);
     return false;
   }
 
@@ -104,6 +107,7 @@ export class JosmDatei {
     if (id === undefined) {
       id = this.#naechste--;
       this.#ecken.set(lage, id);
+      this.#seit.ecken.push(lage);
       this.#knoten(id, p, {});
     }
     return id;
@@ -130,7 +134,7 @@ export class JosmDatei {
         return;
       }
       uebrig.delete(n.id);
-      this.#geschrieben.add(n.id);
+      this.#merke(n.id);
       this.#knoten(n.id, p, {}, n.version, true);
       refs[i] = n.id;
     });
@@ -140,10 +144,15 @@ export class JosmDatei {
 
   #unveraendert(n: OsmKnoten): number {
     if (!this.#geschrieben.has(n.id)) {
-      this.#geschrieben.add(n.id);
+      this.#merke(n.id);
       this.#knoten(n.id, [n.lon, n.lat], n.tags, n.version, false);
     }
     return n.id;
+  }
+
+  #merke(id: number): void {
+    this.#geschrieben.add(id);
+    this.#seit.geschrieben.push(id);
   }
 
   #knoten(id: number, [lon, lat]: Position, tags: Record<string, string>, version?: number, geaendert = true): void {

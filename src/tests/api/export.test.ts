@@ -118,7 +118,7 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     for (const [klasse, felder] of [["grabflur", { flur_nr: "NR" }], ["fahnenmast", { hoehe: "H" }]] as const) {
       await q("INSERT INTO wf_importprofile (kommune_id, feature_type, quelle, crs, felder, schluessel, lizenz) VALUES ($1, $2, '{\"name\": \"erfunden\", \"format\": \"geojson\"}', 'EPSG:4326', $3::text::jsonb, 'ID', NULL)", [kommune, klasse, JSON.stringify(felder)]);
     }
-    await importiere("grabflur", lieferung(6));
+    await importiere("grabflur", [...lieferung(6), ...lieferung(9).slice(7).map((z) => ({ ...z, geom: { type: "MultiPolygon", coordinates: [[flur(12)]] } }))]); // F8 und F9 im Stapel
     await importiere("fahnenmast", [1, 2, 3].map((i) => ({ schluessel: `M${i}`, geom: { type: "Point", coordinates: mast(i) }, attribute: { hoehe: i } })));
     await q(
       `INSERT INTO wf_veroeffentlichungsfreigaben (kommune_id, feature_type, kommune_frei, kommune_beleg, osm_frei, osm_beleg, osm_attribute, beschwerdestelle, geaendert_von)
@@ -150,7 +150,7 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
   });
 
   it("zeigt die Einheit mit Freigabe und Anzahl", async () => {
-    expect(await ladeExportEinheiten(k, { kommune: KOMMUNE, klasse: "grabflur" })).toMatchObject([{ kommune: KOMMUNE, versionNr: 1, anzahl: 6, gesperrt: 1, osmFrei: true, demodaten: false, offen: null, changesets: [] }]);
+    expect(await ladeExportEinheiten(k, { kommune: KOMMUNE, klasse: "grabflur" })).toMatchObject([{ kommune: KOMMUNE, versionNr: 1, anzahl: 8, gesperrt: 1, osmFrei: true, demodaten: false, offen: null, changesets: [] }]);
   });
 
   it("legt bei unvollständiger OSM-Antwort keinen Export an", async () => {
@@ -165,7 +165,7 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
   it("erzeugt die Datei: neu, geändert, identisch; Gesperrtes fehlt", async () => {
     const { einheit_id } = await einheit("grabflur");
     x = await erzeugeExport(k, osm.zugang, AKTEUR, "grabflur", einheit_id, { versionNr: 1 });
-    expect(x).toMatchObject({ neu: 2, geaendert: 2, identisch: 1, spaeter: 0, nurInOsm: ["way/5", "way/9"], osmStand: "2026-12-22T00:00:00.000Z" });
+    expect(x).toMatchObject({ neu: 2, geaendert: 2, identisch: 1, spaeter: 0, imStapel: 2, nurInOsm: ["way/5", "way/9"], osmStand: "2026-12-22T00:00:00.000Z" });
     expect(x.changesetTags).toEqual({ comment: "Grabflure: Testfriedhof, Testhausen", source: "Testhausen; p2d2", import: "yes", url: "https://wiki.example/Import" });
     expect(x.hinweise.map((h) => `${h.titel} ${h.text}`)).toEqual(["F3 Ändert way/3: ref „alt“ → „F3“", "F4 Ändert way/4: Lage", expect.stringMatching(/^F5 Neu, liegt aber an way\/5\./)]);
     const wege = Array.from(new DOMParser().parseFromString(x.datei, "text/xml").getElementsByTagName("way"));
@@ -175,8 +175,8 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
       "cemetery=sector ref=F4",
       "cemetery=sector ref=F5",
     ]);
-    expect(x.datei).not.toMatch(/F6|delete|Testfriedhof/);
-    expect(await vorhanden()).toBe("F1,F2,F3,F4,F5,F6");
+    expect(x.datei).not.toMatch(/F6|F8|F9|delete|Testfriedhof/);
+    expect(await vorhanden()).toBe("F1,F2,F3,F4,F5,F6,F8,F9");
     expect(await fehler(erzeugeExport(k, osm.zugang, AKTEUR, "grabflur", einheit_id, { versionNr: 1 }))).toEqual([409, "EXPORT_OFFEN"]);
   });
 
@@ -224,14 +224,14 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     expect(await fehler(bestaetigeExport(k, AKTEUR, x.exportId, { objekte }))).toEqual([422, "CHANGESET_FEHLT"]);
     expect(await fehler(bestaetigeExport(k, AKTEUR, x.exportId, { changeset: 77, objekte: objekte.map((o) => ({ ...o, osmId: null })) }))).toEqual([422, "ERGEBNIS_UNVOLLSTAENDIG"]);
     expect((await feed()).eintraege).toEqual([]);
-    expect(await vorhanden()).toBe("F1,F2,F3,F4,F5,F6");
+    expect(await vorhanden()).toBe("F1,F2,F3,F4,F5,F6,F8,F9");
 
     expect(await bestaetigeExport(k, AKTEUR, x.exportId, { changeset: 77, objekte })).toEqual({ zustand: "exportbereit" });
-    expect(await vorhanden()).toBe("F5,F6");
-    expect((await ladeExportEinheiten(k, { kommune: KOMMUNE, klasse: "grabflur" }))[0]).toMatchObject({ anzahl: 2, gesperrt: 1, changesets: [77] });
+    expect(await vorhanden()).toBe("F5,F6,F8,F9");
+    expect((await ladeExportEinheiten(k, { kommune: KOMMUNE, klasse: "grabflur" }))[0]).toMatchObject({ anzahl: 4, gesperrt: 1, changesets: [77] });
     const { eintraege } = await feed();
     expect(eintraege).toMatchObject([{ changesets: [77], summary: expect.stringContaining("Changeset 77") }]);
-    expect(JSON.parse(await ladeFreigabe(k, Number(eintraege[0].id.split(":").at(-1)))).features).toHaveLength(5);
+    expect(JSON.parse(await ladeFreigabe(k, Number(eintraege[0].id.split(":").at(-1)))).features).toHaveLength(7);
   });
 
   it("zeigt den Eintrag nach dem nächsten Export erneut, und Übernommenes entsteht nicht neu", async () => {
@@ -242,11 +242,14 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     expect(y).toMatchObject({ neu: 2, geaendert: 0, identisch: 0, hinweise: [] });
     osm.changeset = `<osmChange><create>${wegXml(75, flur(5), { cemetery: "sector" })}${wegXml(76, flur(6), { cemetery: "sector" })}</create></osmChange>`;
     const { gefunden } = await gleicheAb(k, osm.zugang, y.exportId, 78);
-    expect(await bestaetigeExport(k, AKTEUR, y.exportId, { changeset: 78, objekte: gefunden })).toEqual({ zustand: "exportiert" });
+    expect(await bestaetigeExport(k, AKTEUR, y.exportId, { changeset: 78, objekte: gefunden })).toEqual({ zustand: "exportbereit" });
     const { eintraege } = await feed();
     expect(eintraege).toMatchObject([{ id: vorher.id, published: vorher.published, changesets: [77, 78] }]);
     expect(Date.parse(eintraege[0].updated)).toBeGreaterThan(Date.parse(vorher.updated));
     expect(await importiere("grabflur", lieferung(6))).toMatchObject({ neu: 0, in_osm: 6 });
+    // Übrig sind nur Objekte ohne genaue Lage
+    expect(await vorhanden()).toBe("F8,F9");
+    expect(await fehler(erzeugeExport(k, osm.zugang, AKTEUR, "grabflur", (await einheit("grabflur")).einheit_id, { versionNr: 1 }))).toEqual([422, "NICHTS_ZU_EXPORTIEREN"]);
   });
 
   it("überträgt auch Punkte: gleich, versetzt, neu", async () => {

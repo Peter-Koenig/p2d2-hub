@@ -88,6 +88,8 @@ interface Mitglied {
   tags: Record<string, string>;
   osmTyp: string | null;
   osmId: number | null;
+  /** Liegt mit anderen Objekten der Version am selben Platz, ist also noch nicht verortet */
+  imStapel: boolean;
 }
 
 /** Klassentags und die vereinbarten Attribute; mehrere Attribute mit demselben Tag werden verbunden, z. B. Vor- und Nachname. */
@@ -107,12 +109,13 @@ async function ladeMitglieder(k: Kontext, klasse: FeatureKlasse, einheitId: numb
   const attribute = klasse.attribute.filter((a) => a.klasse === "osm");
   const zeilen = await abfrage(
     k,
-    `SELECT v.${o.fkSpalte}::text AS id, v.${klasse.titel}::text AS titel, v.osm_type, v.osm_id, ST_AsGeoJSON(v.geom, 7) AS geometrie,
+    `SELECT v.${o.fkSpalte}::text AS id, v.${klasse.titel}::text AS titel, v.osm_type, v.osm_id, ST_AsGeoJSON(v.geom, 7) AS geometrie, v.n > 1 AS im_stapel,
             json_build_object(${attribute.map((a) => `'${a.name}', CASE WHEN '${a.name}' = ANY (s.attribute) THEN NULL ELSE v.${a.name}::text END`).join(", ")}) AS werte
-       FROM ${tab(k, o.versionen)} v
+       FROM (SELECT x.*, count(*) OVER (PARTITION BY ST_SnapToGrid(ST_Centroid(ST_Envelope(x.geom)), 1e-7)) AS n
+               FROM ${tab(k, o.versionen)} x WHERE x.einheit_id = $1 AND x.version_nr = $2) v
        JOIN ${tab(k, o.tabelle)} f ON f.p2d2_uuid = v.${o.fkSpalte}
        LEFT JOIN ${tab(k, "wf_sperrvermerke")} s ON s.feature_type = $3 AND s.feature_id = f.p2d2_uuid
-      WHERE v.einheit_id = $1 AND v.version_nr = $2 AND (s.feature_id IS NULL OR s.attribute IS NOT NULL)
+      WHERE s.feature_id IS NULL OR s.attribute IS NOT NULL
       ORDER BY v.${klasse.titel}, v.${o.fkSpalte}`,
     [einheitId, versionNr, klasse.featureType],
   );
@@ -123,6 +126,7 @@ async function ladeMitglieder(k: Kontext, klasse: FeatureKlasse, einheitId: numb
     tags: osmTags(klasse, vereinbart, z.werte),
     osmTyp: z.osm_type,
     osmId: z.osm_id === null ? null : Number(z.osm_id),
+    imStapel: z.im_stapel,
   }));
 }
 
@@ -144,18 +148,22 @@ async function vergleiche(k: Kontext, mitglieder: Mitglied[], objekte: OsmObjekt
   if (mitGeometrie.length === 0 || mitglieder.length === 0) return [];
   const zeilen = await abfrage(
     k,
-    `WITH o AS MATERIALIZED (SELECT (x->>'nr')::int AS nr, ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x->>'g'), 4326)) AS g FROM jsonb_array_elements($1::text::jsonb) x),
-          f AS MATERIALIZED (SELECT x->>'id' AS id, ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x->>'g'), 4326)) AS g FROM jsonb_array_elements($2::text::jsonb) x)
-     SELECT f.id, o.nr, z.guete, CASE WHEN z.guete IS NULL THEN false WHEN ST_Dimension(f.g) = 0 THEN ST_Distance(f.g::geography, o.g::geography) <= 0.2
-              ELSE ST_Covers(ST_Buffer(o.g::geography, 0.2)::geometry, f.g) AND ST_Covers(ST_Buffer(f.g::geography, 0.2)::geometry, o.g) END AS gleich
-       FROM f JOIN o ON o.g && ST_Expand(f.g, 0.0001 / greatest(cos(radians(ST_YMax(f.g))), 0.01), 0.0001)
-      CROSS JOIN LATERAL (SELECT CASE
-          WHEN ST_Dimension(f.g) <> ST_Dimension(o.g) THEN NULL
-          WHEN ST_Dimension(f.g) = 0 THEN CASE WHEN ST_Distance(f.g::geography, o.g::geography) <= 1 THEN 1 - ST_Distance(f.g::geography, o.g::geography) / 2 END
-          WHEN ST_Area(ST_Intersection(f.g, o.g)::geography) >= 0.8 * ST_Area(ST_Union(f.g, o.g)::geography)
-           AND ST_Covers(ST_Buffer(o.g::geography, 1)::geometry, f.g) AND ST_Covers(ST_Buffer(f.g::geography, 1)::geometry, o.g)
-          THEN ST_Area(ST_Intersection(f.g, o.g)::geography) / ST_Area(ST_Union(f.g, o.g)::geography) END AS guete) z
-      WHERE z.guete IS NOT NULL OR CASE WHEN ST_Dimension(f.g) = 0 THEN ST_DWithin(f.g::geography, o.g::geography, 10) ELSE ST_Relate(f.g, o.g, 'T********') END`,
+    // Den Umkreis brauchen nur Punkte. Puffer sind teuer und werden erst gerechnet, wenn sich zwei Flächen ausreichend decken.
+    `WITH o AS MATERIALIZED (SELECT (x->>'nr')::int AS nr, ST_Dimension(g) AS dim, g FROM jsonb_array_elements($1::text::jsonb) x CROSS JOIN LATERAL ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x->>'g'), 4326)) g),
+          f AS MATERIALIZED (SELECT x->>'id' AS id, ST_Dimension(g) AS dim, g FROM jsonb_array_elements($2::text::jsonb) x CROSS JOIN LATERAL ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(x->>'g'), 4326)) g),
+          punkte AS MATERIALIZED (
+            SELECT f.id, o.nr, o.dim, ST_Distance(f.g::geography, o.g::geography) AS m
+              FROM f JOIN o ON o.g && ST_Expand(f.g, 0.0001 / greatest(cos(radians(ST_YMax(f.g))), 0.01), 0.0001) WHERE f.dim = 0),
+          flaechen AS MATERIALIZED (
+            SELECT f.id, o.nr, f.g AS f, o.g AS o,
+                   CASE WHEN o.dim = 2 THEN ST_Area(ST_Intersection(f.g, o.g)::geography) / ST_Area(ST_Union(f.g, o.g)::geography) ELSE 0 END AS deckung
+              FROM f JOIN o ON o.g && f.g WHERE f.dim = 2 AND ST_Relate(f.g, o.g, 'T********'))
+     SELECT id, nr, CASE WHEN dim = 0 AND m <= 1 THEN 1 - m / 2 END AS guete, dim = 0 AND m <= 0.2 AS gleich FROM punkte WHERE m <= 10
+     UNION ALL
+     SELECT id, nr,
+            CASE WHEN deckung >= 0.8 THEN CASE WHEN ST_Covers(ST_Buffer(o::geography, 1)::geometry, f) AND ST_Covers(ST_Buffer(f::geography, 1)::geometry, o) THEN deckung END END,
+            CASE WHEN deckung >= 0.8 THEN ST_Covers(ST_Buffer(o::geography, 0.2)::geometry, f) AND ST_Covers(ST_Buffer(f::geography, 0.2)::geometry, o) ELSE false END
+       FROM flaechen`,
     [JSON.stringify(mitGeometrie), JSON.stringify(mitglieder.map((m) => ({ id: m.id, g: m.geometrie })))],
   );
   return zeilen.map((z) => ({ id: z.id, nr: z.nr, guete: z.guete === null ? null : Number(z.guete), gleich: z.gleich }));
@@ -207,8 +215,11 @@ export async function erzeugeExport(
   if (e.offen) throw new ApiFehler(409, "EXPORT_OFFEN", "Für diese Arbeitseinheit ist schon ein Export offen.");
   if (e.state !== "exportbereit" || e.freigegeben_version_nr !== versionNr) throw new ApiFehler(409, "ZUSTAND_UNZULAESSIG", "Diese Version ist nicht exportbereit. Bitte die Ansicht neu laden.");
 
-  const mitglieder = await ladeMitglieder(k, klasse, einheitId, versionNr as number, e.osm_attribute);
-  if (mitglieder.length === 0) throw new ApiFehler(422, "NICHTS_ZU_EXPORTIEREN", "Es gibt keine Objekte für den Export.");
+  const alle = await ladeMitglieder(k, klasse, einheitId, versionNr as number, e.osm_attribute);
+  const mitglieder = alle.filter((m) => !m.imStapel);
+  if (mitglieder.length === 0) {
+    throw new ApiFehler(422, "NICHTS_ZU_EXPORTIEREN", alle.length === 0 ? "Es gibt keine Objekte für den Export." : "Alle Objekte liegen noch im Stapel, also ohne genaue Lage.");
+  }
   const bestand = await holeBestand(osm, klasse, mitglieder);
   const paare = await vergleiche(k, mitglieder, bestand.objekte);
   const treffer = ordneZu(mitglieder, bestand.objekte, paare);
@@ -274,6 +285,7 @@ export async function erzeugeExport(
     geaendert,
     identisch,
     spaeter,
+    imStapel: alle.length - mitglieder.length,
     hinweise,
     nurInOsm: bestand.objekte.filter((_, nr) => !getroffen.has(nr)).map(nenne),
     changesetTags: { comment: `${klasse.labelMehrzahl}: ${e.gebiet ? `${e.gebiet}, ` : ""}${e.kommune}`, source: `${e.kommune}; p2d2`, import: "yes", ...(beleg ? { url: beleg } : {}) },

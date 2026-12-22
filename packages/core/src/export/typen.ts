@@ -47,6 +47,8 @@ export interface ExportErgebnis {
   identisch: number;
   /** Passt nicht mehr in ein Changeset, folgt im nächsten Export */
   spaeter: number;
+  /** Noch ohne genaue Lage, also mit anderen am selben Platz; nie in der Datei */
+  imStapel: number;
   hinweise: ExportHinweis[];
   /** OSM-Objekte der Klasse im Gebiet ohne Gegenstück in p2d2, z. B. `way/123`; sie bleiben unberührt */
   nurInOsm: string[];
