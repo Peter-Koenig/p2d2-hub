@@ -20,6 +20,8 @@ const { chromium } = await import(PLAYWRIGHT_CORE.startsWith("/") ? pathToFileUR
 
 /** Einheiten mit Demodaten; siehe auch aufraeumen.sql */
 const GRAEBER = "/editor/friedhoefe/grab/319";
+/** Friedhof mit GRAEBER und die Bezeichnung der Grabflur in der Auswahl */
+const FRIEDHOF = "/editor/friedhoefe/gebiet/56?klasse=grab", GRABFLUR = "Rheinkassel-002A";
 const RAEDER = "/editor/fahrradstaender/fahrradstaender/709";
 const GRABFLURE = "/editor/grabflure/grabflur/4";
 const foto = (p, name) => E2E_BILDER && p.screenshot({ path: `${E2E_BILDER}/${name}.png` });
@@ -71,13 +73,32 @@ const pixel = (p) => p.evaluate(() => {
 });
 const ziehe = async (p, x, y, dx, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await p.mouse.move(x + dx, y + dy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(150); };
 const text = (p, id) => p.textContent("#" + id);
+/** Nach dem Ende schließt sich der Editor von selbst oder führt zur Startseite. */
+const verlassen = (p) => Promise.race([
+  p.waitForEvent("close", { timeout: 15000 }).then(() => true),
+  p.waitForURL((u) => u.pathname === "/", { timeout: 15000, waitUntil: "commit" }).then(() => true),
+]).catch(() => false);
+const mitte = (p) => p.evaluate(() => window.p2d2Editor.karte.olMap.getView().getCenter());
 
 async function gruppe(name, fn) { try { await fn(); } catch (e) { pruefe(name, false, e.message.split("\n").slice(0, 3).join(" ")); } }
 
 // ------------------------------------------------------ offener Modus, Gräber
 const offen = gruppe("offener Modus", async () => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
-  let p = await seite(ctx, GRAEBER);
+  // Teilgebiet wählen: Liste und Karte, dann führt dasselbe Fenster in den Editor
+  let p = await ctx.newPage();
+  await p.goto(BASIS + FRIEDHOF, { waitUntil: "load" });
+  const eintrag = p.locator("#gw-liste button", { hasText: GRABFLUR });
+  pruefe("Auswahl nennt den Friedhof und seine Grabflure", (await p.textContent("h1")) === "Rheinkassel" && (await p.locator("#gw-liste button").count()) === 11, `${await p.textContent("h1")} ${await p.locator("#gw-liste button").count()}`);
+  await eintrag.hover(); await p.waitForTimeout(600); await foto(p, "auswahl");
+  pruefe("Liste hebt die Grabflur hervor", await eintrag.evaluate((k) => k.classList.contains("ed-betont")));
+  await eintrag.click(); await p.waitForURL((u) => u.pathname === GRAEBER);
+  pruefe("Grabflur öffnet den Editor im selben Fenster", new URL(p.url()).search === "?gebiet=56", p.url());
+  await p.click("text=Zurück zur Auswahl"); await p.waitForSelector("#gw-liste button");
+  pruefe("Zurück zur Auswahl", p.url() === BASIS + FRIEDHOF, p.url());
+  await p.close();
+
+  p = await seite(ctx, GRAEBER);
   pruefe("Vor dem Start füllt die Karte das Fenster", (await breite(p, "#ed-karte")) === 1280, await breite(p, "#ed-karte"));
   pruefe("Ohne Anmeldung: Hinweis auf das Konto", /Gerne kannst Du auch einen Account erstellen/.test(await text(p, "ed-start-form")));
   await foto(p, "start");
@@ -94,9 +115,26 @@ const offen = gruppe("offener Modus", async () => {
   pruefe("Zweiter Klick im Stapel: verschieben", (await werkzeug(p)) === "verschieben", await werkzeug(p));
   await p.mouse.click(f.x, f.y); await p.waitForTimeout(350);
   const zweites = await text(p, "ed-auswahl");
-  await p.keyboard.press("n"); await p.waitForTimeout(150);
+  await p.mouse.click(f.x, f.y); await p.waitForTimeout(350);
   const drittes = await text(p, "ed-auswahl");
-  pruefe("Klicks und N blättern im Stapel nach Grabnummer", [erstes, zweites, drittes].join("|") === "Grab 1-10|Grab 11/12|Grab 13/14", [erstes, zweites, drittes].join("|"));
+  pruefe("Klicks blättern im Stapel nach Grabnummer", [erstes, zweites, drittes].join("|") === "Grab 1-10|Grab 11/12|Grab 13/14", [erstes, zweites, drittes].join("|"));
+
+  // Fern vom Stapel: N holt zuerst das ausgewählte Objekt in die Mitte, dann das nächste daneben
+  const lage = () => p.evaluate(() => { const k = p2d2Editor.karte.olMap, q = k.getInteractions().getArray().find((i) => typeof i.getFeatures === "function").getFeatures().item(0), [w, s, o, n] = q.getGeometry().getExtent(); return [(w + o) / 2, (s + n) / 2]; });
+  await p.evaluate(() => { const v = p2d2Editor.karte.olMap.getView(), [x, y] = v.getCenter(); v.setCenter([x + 60, y + 25]); });
+  const m0 = await mitte(p), r0 = await massstab(p), abstand = ([a, b], [c, d]) => Math.hypot(a - c, b - d);
+  await p.keyboard.press("n"); await p.waitForTimeout(200);
+  pruefe("N holt das Objekt in die Kartenmitte", (await text(p, "ed-auswahl")) === "Grab 13/14" && abstand(await lage(), m0) < 0.05 && abstand(await mitte(p), m0) < 0.01 && (await massstab(p)) === r0, JSON.stringify([await text(p, "ed-auswahl"), await lage(), m0]));
+  pruefe("Geholtes Objekt lässt sich gleich verschieben", (await werkzeug(p)) === "verschieben" && (await text(p, "ed-zaehler")).startsWith("1 von 7"), `${await werkzeug(p)} ${await text(p, "ed-zaehler")}`);
+  await foto(p, "stapel");
+  await p.click("#ed-naechstes"); await p.waitForTimeout(200);
+  const neben = abstand(await lage(), m0);
+  pruefe("Das nächste folgt nach Grabnummer und liegt daneben", (await text(p, "ed-auswahl")) === "Grab 15" && neben > 0.3 && neben < 6 && !/Stapel/.test(await text(p, "ed-flaeche")), `${await text(p, "ed-auswahl")} ${neben}`);
+  for (let i = 0; i < 5; i++) { await p.keyboard.press("n"); await p.waitForTimeout(100); }
+  pruefe("Auch das letzte Objekt kommt vom Stapel", (await text(p, "ed-zaehler")).startsWith("7 von 7") && await p.locator("#ed-naechstes").isHidden(), await text(p, "ed-zaehler"));
+  for (let i = 0; i < 7; i++) { await p.keyboard.press("Control+z"); await p.waitForTimeout(80); }
+  pruefe("Rückgängig legt alles auf den Stapel zurück", await p.locator("#ed-zurueck").isDisabled() && await p.locator("#ed-naechstes").isVisible() && (await text(p, "ed-zaehler")).startsWith("0 von 7"), await text(p, "ed-zaehler"));
+  await p.click("#ed-objekte summary"); await p.fill("#ed-suche", "13/14"); await p.click("#ed-liste button"); await p.waitForTimeout(200); await p.click("#ed-objekte summary");
   pruefe("Stapelhöhe wird genannt", /mit 6 weiteren im Stapel/.test(await text(p, "ed-flaeche")), await text(p, "ed-flaeche"));
   await p.click("#ed-objekte summary"); await p.fill("#ed-suche", "17/18"); await p.click("#ed-liste button"); await p.waitForTimeout(200);
   pruefe("Auswahl über die Liste", (await text(p, "ed-auswahl")) === "Grab 17/18/19", await text(p, "ed-auswahl"));
@@ -132,12 +170,12 @@ const offen = gruppe("offener Modus", async () => {
   pruefe("Nach der Korrektur gesichert", (await text(p, "ed-status")) === "Alles gesichert", await text(p, "ed-status"));
 
   // Absturz: letzte Änderung erreicht den Server nicht
-  await p.keyboard.press("n"); await p.waitForTimeout(200);
+  await p.click("#ed-objekte summary"); await p.fill("#ed-suche", "11/12"); await p.click("#ed-liste button"); await p.waitForTimeout(200); await p.click("#ed-objekte summary");
   await p.route("**/entwurf", (r) => r.abort());
   await p.fill("#ed-formular [name=vorname]", "Lokal"); await p.press("#ed-formular [name=vorname]", "Tab"); await p.waitForTimeout(300);
   await Promise.race([p.goto("chrome://crash").catch(() => {}), p.waitForEvent("crash")]); // ohne pagehide
   await p.close().catch(() => {});
-  p = await seite(ctx, GRAEBER);
+  p = await seite(ctx, `${GRAEBER}?gebiet=56`);
   await p.click("#ed-start-knopf"); await p.waitForSelector("#ed-wieder[open]", { timeout: 30000 });
   pruefe("Wiederherstellung nennt 1 Objekt", (await text(p, "ed-wieder-anzahl")) === "1", await text(p, "ed-wieder-anzahl"));
   await p.click("#ed-wieder [value=uebernehmen]"); await p.waitForSelector("#ed-arbeitsbereich[data-offen]");
@@ -152,8 +190,12 @@ const offen = gruppe("offener Modus", async () => {
   await foto(p, "grab");
   await p.click("#ed-abschliessen"); await p.waitForSelector("#ed-fertig[open]"); await p.waitForTimeout(200); await foto(p, "fertig");
   pruefe("Offener Modus ohne Prüfliste", await p.locator("#ed-pruefliste").isHidden());
-  await p.click("#ed-fertig [value=freigeben]"); await p.waitForSelector("#ed-ende[open]", { timeout: 30000 });
-  pruefe("Abschluss ergibt Version 1", /Version 1 .*Prüfung/.test(await text(p, "ed-ende-text")), await text(p, "ed-ende-text"));
+  const farbe = (wert) => p.locator(`#ed-fertig [value=${wert}]`).evaluate((k) => getComputedStyle(k).backgroundColor);
+  pruefe("Hervorgehoben ist das Speichern, nicht die Fertigmeldung", (await text(p, "ed-freigeben")) === "Alles fertig, bitte QS-1" && (await farbe("freigeben")) === "rgb(227, 235, 229)" && (await farbe("speichern")) !== (await farbe("freigeben")), `${await farbe("speichern")} ${await farbe("freigeben")}`);
+  await p.click("#ed-fertig [value=freigeben]"); await p.waitForSelector("#ed-meldungen >> text=Version", { timeout: 30000 });
+  pruefe("Abschluss ergibt Version 1, ohne Dialog", /Version 1 .*Prüfung/.test(await text(p, "ed-meldungen")) && (await p.locator("dialog[open]").count()) === 0, await text(p, "ed-meldungen"));
+  await p.waitForSelector("#gw-liste button", { timeout: 15000 });
+  pruefe("Danach geht es von selbst zurück zur Auswahl", p.url() === BASIS + FRIEDHOF, p.url());
   await ctx.close();
 });
 
@@ -175,10 +217,12 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   await p.click("#ed-abschliessen"); await p.waitForSelector("#ed-fertig[open]");
   await p.click("#ed-fertig [value=freigeben]"); await p.waitForTimeout(2500);
   pruefe("Fehlende Prüfliste wird abgelehnt, Dialog bleibt", /Prüfliste/.test(await text(p, "ed-fertig-meldung")) && await p.locator("#ed-fertig").isVisible(), await text(p, "ed-fertig-meldung"));
+  pruefe("Verwaltung gibt selbst frei", (await text(p, "ed-freigeben")) === "Alles fertig, freigeben", await text(p, "ed-freigeben"));
   for (const h of await p.locator("[name=pruefpunkt]").all()) await h.check();
-  await p.click("#ed-fertig [value=freigeben]"); await p.waitForSelector("#ed-ende[open]", { timeout: 30000 });
-  pruefe("Zweiter Versuch gelingt", /Version 1 /.test(await text(p, "ed-ende-text")), await text(p, "ed-ende-text"));
-  await p.close();
+  await p.click("#ed-fertig [value=freigeben]"); await p.waitForSelector("#ed-meldungen >> text=Version", { timeout: 30000 });
+  pruefe("Zweiter Versuch gelingt", /Version 1 .*freigegeben/.test(await text(p, "ed-meldungen")), await text(p, "ed-meldungen"));
+  pruefe("Editor schließt sich nach dem Abschluss", await verlassen(p));
+  if (!p.isClosed()) await p.close();
 
   // Grabflur: Stützpunkte im geschützten Modus, danach Abbruch ohne Version
   const g = await seite(ctx, GRABFLURE.replace("grabflure", "friedhoefe"));
@@ -198,8 +242,9 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   await g.uncheck("#ed-fangen"); await ziehe(g, vorher.kante[0], vorher.kante[1], 15, 15);
   pruefe("Grabflur: Stützpunkt eingefügt", (await pixel(g)).punkte === vorher.punkte + 1, `${vorher.punkte} → ${(await pixel(g)).punkte}`);
   await foto(g, "grabflur");
-  await g.click("#ed-abbrechen"); await g.click("#ed-abbruch [value=verwerfen]"); await g.waitForSelector("#ed-ende[open]");
-  pruefe("Grabflur: Abbruch ohne Version", /nichts geändert/.test(await text(g, "ed-ende-text")), await text(g, "ed-ende-text"));
+  const ende = verlassen(g);
+  await g.click("#ed-abbrechen"); await g.click("#ed-abbruch [value=verwerfen]");
+  pruefe("Grabflur: Abbruch schließt den Editor sofort", await ende);
   await ctx.close();
 
   // Tablett: dieselbe Klickfolge mit dem Finger, ohne Angaben am Zeiger
@@ -213,7 +258,8 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   await tippe("touchStart", ...v.ecke); for (let i = 1; i <= 6; i++) await tippe("touchMove", v.ecke[0] - i * 4, v.ecke[1] - i * 3); await tippe("touchEnd"); await t.waitForTimeout(300);
   pruefe("Finger: Stützpunkt lässt sich ziehen", /^1 von/.test(await text(t, "ed-zaehler")) && (await pixel(t)).punkte === v.punkte, `${await text(t, "ed-zaehler")} ${v.punkte} → ${(await pixel(t)).punkte}`);
   await foto(t, "tablett-bearbeiten");
-  await t.click("#ed-abbrechen"); await t.click("#ed-abbruch [value=verwerfen]"); await t.waitForSelector("#ed-ende[open]");
+  const schluss = verlassen(t);
+  await t.click("#ed-abbrechen"); await t.click("#ed-abbruch [value=verwerfen]"); await schluss;
   await tablett.close();
 });
 await Promise.all([offen, geschuetzt]);

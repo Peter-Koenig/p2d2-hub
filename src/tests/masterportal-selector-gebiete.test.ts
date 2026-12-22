@@ -107,7 +107,6 @@ const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>
   let blockiert = false;
   const flow = createGebietFlow({
     openWindow: (...args: unknown[]) => (fenster.push(args), blockiert ? null : {}),
-    showChildren: (schritt: any) => context.dispatch("weiter", schritt),
     zoomTo: (gebiet: any) => context.dispatch("zoomeAuf", gebiet),
     showChoice: (args: any) => dialoge.push(args),
   } as any);
@@ -132,8 +131,8 @@ beforeEach(() => {
 });
 afterEach(() => errorSpy.mockRestore());
 
-describe("Gebiete: Kommune bis Arbeitseinheit", () => {
-  it("zeigt Kommune und Gliederung, fragt am Friedhof nach, führt zu den Teilgebieten und in den Editor", async () => {
+describe("Gebiete: Kommune, Friedhof, Editor", () => {
+  it("zeigt Kommune und Gliederung, fragt am Friedhof nach und öffnet den Editor", async () => {
     const w = welt(gebiete);
     await w.waehle("friedhoefe");
 
@@ -156,31 +155,20 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
     expect(w.dialoge[0]).toMatchObject({ title: "Nordfriedhof", text: "Was möchten Sie tun?", close: "Schließen" });
     expect(w.dialoge[0].choices.map((c: any) => c.text)).toEqual([
       "Grabflure bearbeiten (3)",
-      "Gräber: weiter zu den Teilgebieten (40)",
+      "Gräber: Teilgebiet wählen (40)",
     ]);
 
     w.dialoge[0].choices[0].run();
     expect(w.fenster).toEqual([["/editor/friedhoefe/grabflur/2", "editor-grabflur-2", layerConfig.editor.windowFeatures]]);
-    // Die Hauptkarte folgt auf den Friedhof, ohne die Ebene zu wechseln.
     expect(w.view.animate).toHaveBeenCalledTimes(1);
-    expect(w.get("gebietStufen")).toEqual([{ text: "Köln", aktuell: true }]);
 
+    // Teilgebiete wählt man im Editor-Fenster: Die Portal-Karte zoomt nur und zeigt weiter die Friedhöfe.
     w.dialoge[0].choices[1].run();
     await w.lade();
-    expect(w.get("gebietStufen")).toEqual([
-      { text: "Köln", aktuell: false },
-      { text: "Nordfriedhof · Gräber", aktuell: true },
-    ]);
+    expect(w.fenster[1]).toEqual(["/editor/friedhoefe/gebiet/9?klasse=grab", "editor-gebiet-friedhoefe-9", layerConfig.editor.windowFeatures]);
     expect(w.view.animate).toHaveBeenCalledTimes(2);
-
-    await w.klick(1.5, 1.5);
-    expect(w.view.animate).toHaveBeenCalledTimes(3);
-    expect(w.fenster[1]).toEqual(["/editor/friedhoefe/grab/167", "editor-grab-167", layerConfig.editor.windowFeatures]);
-    expect(w.dialoge).toHaveLength(1);
-
-    w.context.dispatch("zurueck", 0);
-    await w.lade();
-    expect(w.get("gebietStufen")).toEqual([{ text: "Köln", aktuell: true }]);
+    expect(w.get("gebietTitel")).toBe("Köln");
+    expect(w.abfragen).toHaveLength(2);
     expect(w.source.getFeatures()).toHaveLength(3);
   });
 
@@ -220,24 +208,19 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
     const ziel = { kommuneSlug: "koeln", kategorieSlug: "friedhoefe" };
     await zeige(ziel);
     expect(w.state).toMatchObject({ ...ziel, layerStatus: "ready", featureCount: 3 });
-    await w.klick(2, 2);
-    w.dialoge[0].choices[1].run();
-    await w.lade();
-    expect(w.get("gebietStufen")).toHaveLength(2);
     await zeige(ziel);
     expect(w.state).toMatchObject(ziel);
-    expect(w.get("gebietStufen")).toEqual([{ text: "Köln", aktuell: true }]);
+    expect(w.get("gebietTitel")).toBe("Köln");
+    expect(w.view.animate).toHaveBeenCalledTimes(1);
   });
 
   it("setzt Rolle und Beschriftung nach einem Projektionswechsel neu, ohne erneut zu zoomen", async () => {
     const w = welt(gebiete);
     await w.waehle("friedhoefe");
-    w.context.dispatch("weiter", { gebiet: w.get("gebietKlick")(collectHits({ coordinate: [2 * GRAD, 2 * GRAD], surface: w.source.getFeaturesAtCoordinate([2 * GRAD, 2 * GRAD]), drawn: [] })).gebiet, klasse: "grab" });
-    await w.lade();
     w.source.refresh();
     await w.lade();
     expect(w.source.getFeatures().every((f) => typeof f.get(ROLLE) === "string")).toBe(true);
-    expect(w.view.animate).toHaveBeenCalledTimes(1);
+    expect(w.view.animate).not.toHaveBeenCalled();
   });
 });
 
@@ -269,7 +252,7 @@ describe("Gebiete: Rückfall und Fehler", () => {
     const w = welt(wfs);
     await w.waehle("baume");
     expect(w.abfragen[1]).toBe(container);
-    expect(w.state).toMatchObject({ pfad: null, layerStatus: "ready" });
+    expect(w.state).toMatchObject({ stufe: null, layerStatus: "ready" });
     expect(w.alerts).toEqual([]);
     expect(w.get("gebietKlick")({ flaechen: [], beschriftungen: [] })).toBeNull();
   });
@@ -288,21 +271,21 @@ describe("Gebiete: Rückfall und Fehler", () => {
     expect(w.alerts).toHaveLength(1);
   });
 
-  it("verwirft eine überholte Einstiegsabfrage und leert den Pfad bei neuer Auswahl", async () => {
+  it("verwirft eine überholte Einstiegsabfrage und leert das Gebiet bei neuer Auswahl", async () => {
     let spaet!: (a: Antwort) => void;
     const w = welt((t, c) => (c.startsWith("thema='friedhoefe'") ? new Promise<Antwort>((r) => (spaet = r)) : gebiete(t, c)));
     await w.waehle("friedhoefe");
     await w.waehle("baume");
     spaet({ features: [zeile(512, null, "Kommune", "Köln", KOELN, null)] });
     await w.lade();
-    expect(w.state.pfad).toBeNull();
+    expect(w.state.stufe).toBeNull();
     expect(w.source.getFeatures().map((f) => f.get("name"))).toEqual(["Container"]);
 
     const v = welt(gebiete);
     await v.waehle("friedhoefe");
-    expect(v.state.pfad).toHaveLength(1);
+    expect(v.state.stufe).toMatchObject({ gebiet: { gebietId: 512 }, klasse: null });
     await v.waehle("baume");
-    expect(v.state.pfad).toBeNull();
+    expect(v.state.stufe).toBeNull();
   });
 });
 

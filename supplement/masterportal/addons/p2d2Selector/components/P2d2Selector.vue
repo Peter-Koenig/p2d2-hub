@@ -27,7 +27,7 @@ export default {
         ...mapGetters("Modules/P2d2Selector", [
             "selection", "loadStatus", "lastError", "kommuneSlug", "kategorieSlug",
             "stageStatus", "stageError", "layerStatus", "layerError",
-            "gebietStufen", "gebietEinheiten", "gebietHinweis"
+            "gebietTitel", "gebietEinheiten", "gebietHinweis"
         ]),
 
         /**
@@ -47,7 +47,7 @@ export default {
         }
     },
     methods: {
-        ...mapActions("Modules/P2d2Selector", ["loadSelection", "loadStage", "select", "zurueck"]),
+        ...mapActions("Modules/P2d2Selector", ["loadSelection", "loadStage", "select"]),
 
         /**
          * @param {string|null} image Bildpfad eines Eintrags.
@@ -93,32 +93,12 @@ export default {
             {{ $t(`additional:modules.p2d2Selector.layer.${layerNotice}`, {reason: layerError}) }}
         </p>
 
-        <nav
-            v-if="gebietStufen.length > 0"
+        <section
+            v-if="gebietTitel"
             class="small"
             :aria-label="$t('additional:modules.p2d2Selector.gebiete')"
         >
-            <ol class="breadcrumb mb-1">
-                <li
-                    v-for="(stufe, index) in gebietStufen"
-                    :key="index"
-                    class="breadcrumb-item"
-                    :class="{active: stufe.aktuell}"
-                    :aria-current="stufe.aktuell ? 'location' : null"
-                >
-                    <template v-if="stufe.aktuell">
-                        {{ stufe.text }}
-                    </template>
-                    <button
-                        v-else
-                        type="button"
-                        class="btn btn-link btn-sm p-0 align-baseline"
-                        @click="zurueck(index)"
-                    >
-                        {{ stufe.text }}
-                    </button>
-                </li>
-            </ol>
+            <strong class="d-block mb-1">{{ gebietTitel }}</strong>
             <!-- Kein rel="noopener": Der Editor braucht window.opener. -->
             <a
                 v-for="einheit in gebietEinheiten"
@@ -135,7 +115,7 @@ export default {
             >
                 {{ gebietHinweis }}
             </p>
-        </nav>
+        </section>
 
         <p
             v-if="loadStatus === 'loading' || loadStatus === 'idle'"

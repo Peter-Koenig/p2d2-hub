@@ -8,7 +8,7 @@
 
 import {selectionSignature, toggleSelection, validateSelection, findKategorie, findKommune} from "../js/selection.js";
 import {bereiteEbeneVor, ebeneUrl, einstiegUrl} from "../js/gebiete.js";
-import {layerFehlt, parseGebiet, pfadAb, pfadVor, pfadZurueck} from "../js/navigation.js";
+import {layerFehlt, parseGebiet} from "../js/navigation.js";
 import {readStage, selectionRequest} from "../js/wfsRequest.js";
 import {zoomTarget, zoomToResolution} from "../js/zoom.js";
 import {DEFAULT_FIT_MODE, EDGE_PADDING, fitTarget, menuPadding, shiftCenter} from "../js/fit.js";
@@ -147,32 +147,25 @@ export function createActions ({
     }
 
     /**
-     * Zeigt das letzte Gebiet eines Pfads mit seinen Kindern. Rolle und
-     * Beschriftung entstehen bei jedem Laden neu, auch nach einem
-     * Projektionswechsel; gezoomt wird höchstens einmal.
+     * Zeigt ein Gebiet mit seinen Kindern. Rolle und Beschriftung entstehen
+     * bei jedem Laden neu, auch nach einem Projektionswechsel.
      * @param {Object} context Store-Kontext.
      * @param {Object} source Vektorquelle.
-     * @param {Object[]} pfad Navigationspfad (js/navigation.js).
-     * @param {boolean} zoom Auf das Gebiet zoomen.
+     * @param {Object} stufe Angezeigtes Gebiet (js/navigation.js).
      * @returns {void}
      */
-    function loadLevel (context, source, pfad, zoom) {
-        const {state, commit, rootGetters} = context,
-            url = ebeneUrl(pfad, state.stage);
-        let zoomPending = zoom;
+    function loadLevel (context, source, stufe) {
+        const {state, commit} = context,
+            url = ebeneUrl(stufe, state.stage);
 
         lauf += 1;
-        commit("setPfad", {pfad});
+        commit("setStufe", {stufe});
         selectionLayer()?.setDeclutter?.(true);
         debug("load", {url});
         layerControl.load(source, url, event => reportStatus(context, event), features => {
-            const ebene = bereiteEbeneVor(pfad, features);
+            const ebene = bereiteEbeneVor(stufe, features);
 
-            commit("setPfad", {pfad, hinweis: ebene.hinweis});
-            if (zoomPending && ebene.extent) {
-                zoomPending = false;
-                focusExtent(ebene.extent, rootGetters);
-            }
+            commit("setStufe", {stufe, hinweis: ebene.hinweis});
             return ebene.features;
         });
     }
@@ -206,7 +199,7 @@ export function createActions ({
                 throw new Error("Antwort ist keine FeatureCollection");
             }
             if (treffer.length > 0) {
-                loadLevel(context, source, pfadAb(parseGebiet(treffer[0].properties)), false);
+                loadLevel(context, source, {gebiet: parseGebiet(treffer[0].properties), klasse: null});
             }
             else {
                 loadContainers();
@@ -216,20 +209,6 @@ export function createActions ({
             if (mine === lauf) {
                 reportError(context, error?.message ?? String(error));
             }
-        }
-    }
-
-    /**
-     * Wechselt im Pfad der Gebiete die Ebene.
-     * @param {Object} context Store-Kontext.
-     * @param {function(Object[]): Object[]} ziel Bisheriger Pfad → neuer Pfad.
-     * @returns {void}
-     */
-    function wechsleEbene (context, ziel) {
-        const source = layerSource();
-
-        if (context.state.pfad && source) {
-            loadLevel(context, source, ziel(context.state.pfad), true);
         }
     }
 
@@ -446,8 +425,8 @@ export function createActions ({
             if (!findKommune(state.selection, kommuneSlug) || !findKategorie(state.selection, kategorieSlug)) {
                 return;
             }
-            if (state.pfad && kommuneSlug === state.kommuneSlug && kategorieSlug === state.kategorieSlug) {
-                dispatch("zurueck", 0);
+            if (state.stufe && kommuneSlug === state.kommuneSlug && kategorieSlug === state.kategorieSlug) {
+                dispatch("zoomeAuf", state.stufe.gebiet);
                 return;
             }
             uebernimm({state, commit, dispatch}, {kommuneSlug, kategorieSlug});
@@ -470,8 +449,8 @@ export function createActions ({
             commit("setAppliedSignature", signature);
             debug("selection", {signature});
             lauf += 1;
-            if (state.pfad) {
-                commit("setPfad", {pfad: null});
+            if (state.stufe) {
+                commit("setStufe", {stufe: null});
             }
 
             if (!next.kommune) {
@@ -528,17 +507,7 @@ export function createActions ({
         },
 
         /**
-         * Zeigt die Kinder eines Gebiets; ab dort zählt nur noch die Klasse.
-         * @param {Object} context Store-Kontext.
-         * @param {{gebiet: Object, klasse: string}} schritt Gebiet und Klasse (featureType).
-         * @returns {void}
-         */
-        weiter (context, {gebiet, klasse}) {
-            wechsleEbene(context, pfad => pfadVor(pfad, gebiet, klasse));
-        },
-
-        /**
-         * Zoomt auf ein gezeigtes Gebiet, ohne die Ebene zu wechseln.
+         * Zoomt auf ein gezeigtes Gebiet.
          * @param {Object} context Store-Kontext.
          * @param {Object} gebiet Gebiet.
          * @returns {void}
@@ -549,16 +518,6 @@ export function createActions ({
             if (feature) {
                 focusExtent(feature.getGeometry().getExtent(), rootGetters);
             }
-        },
-
-        /**
-         * Geht im Krümelpfad zurück.
-         * @param {Object} context Store-Kontext.
-         * @param {number} index Stufe.
-         * @returns {void}
-         */
-        zurueck (context, index) {
-            wechsleEbene(context, pfad => pfadZurueck(pfad, index));
         }
     };
 }

@@ -146,7 +146,7 @@ export function auswahlFuer(gebiet, klasse = null) {
 export function schrittText(schritt) {
     const anzahl = ZAHL.format(schritt.anzahl);
     return schritt.art === "weiter"
-        ? `${schritt.bezeichnung}: weiter zu den Teilgebieten (${anzahl})`
+        ? `${schritt.bezeichnung}: Teilgebiet wählen (${anzahl})`
         : `${schritt.bezeichnung} bearbeiten (${anzahl})`;
 }
 /** Adresse des Editors für eine Arbeitseinheit. */
@@ -158,25 +158,22 @@ export function editorAdresse(thema, einheit) {
 export function editorFenster(einheit) {
     return `editor-${encodeURIComponent(einheit.featureType)}-${einheit.einheitId}`;
 }
-// --- Navigationspfad -------------------------------------------------------
-/** Pfad am Einstieg: die Kommune, alle Klassen zählen. */
-export function pfadAb(kommune) {
-    return [{ gebiet: kommune, klasse: null }];
+/** Adresse der Seite, auf der ein Teilgebiet gewählt wird. */
+export function gebietAdresse(thema, gebietId, klasse) {
+    return `/editor/${encodeURIComponent(thema)}/gebiet/${gebietId}?klasse=${encodeURIComponent(klasse)}`;
 }
-/** Eine Ebene tiefer; ab dort zählt nur noch `klasse`. */
-export function pfadVor(pfad, gebiet, klasse) {
-    return [...pfad, { gebiet, klasse }];
+/** Adresse und Fenstername zu einem Schritt: Wahl des Teilgebiets oder Editor. */
+export function schrittZiel(gebiet, schritt) {
+    return schritt.art === "weiter"
+        ? {
+            url: gebietAdresse(gebiet.thema, gebiet.gebietId, schritt.featureType),
+            fenster: `editor-gebiet-${encodeURIComponent(gebiet.thema)}-${gebiet.gebietId}`,
+        }
+        : { url: editorAdresse(gebiet.thema, schritt), fenster: editorFenster(schritt) };
 }
-/** Zurück zur Stufe `index`; eine Stufe außerhalb lässt den Pfad unverändert. */
-export function pfadZurueck(pfad, index) {
-    return index >= 0 && index < pfad.length ? pfad.slice(0, index + 1) : pfad;
-}
-/** Angezeigte Stufe. */
-export function aktuelleStufe(pfad) {
-    return pfad[pfad.length - 1];
-}
+// --- Angezeigtes Gebiet ------------------------------------------------------
 /**
- * Beschriftung einer Stufe im Krümelpfad. Die Klasse steht nur dabei, wenn das
+ * Überschrift des angezeigten Gebiets. Die Klasse steht nur dabei, wenn das
  * Gebiet mehrere hat, z. B. „Nordfriedhof · Gräber“.
  */
 export function stufenText({ gebiet, klasse }) {
@@ -186,14 +183,12 @@ export function stufenText({ gebiet, klasse }) {
         : gebiet.bezeichnung;
 }
 /** Arbeitseinheiten des angezeigten Gebiets selbst, ohne den Weg nach unten. */
-export function schritteHier(pfad) {
-    const { gebiet, klasse } = aktuelleStufe(pfad);
+export function schritteHier({ gebiet, klasse }) {
     return auswahlFuer(gebiet, klasse).filter((s) => s.art === "bearbeiten");
 }
 // --- Karte -----------------------------------------------------------------
 /** Rolle eines Gebiets in der angezeigten Ebene. */
-export function rolle(pfad, gebiet) {
-    const stufe = aktuelleStufe(pfad);
+export function rolle(stufe, gebiet) {
     if (gebiet.gebietId === stufe.gebiet.gebietId) {
         return "aktuell";
     }
@@ -203,20 +198,19 @@ export function rolle(pfad, gebiet) {
  * Beschriftung eines Gebiets in der Karte: Name und Anzahl. Zählen mehrere
  * Klassen, steht jede in einer eigenen Zeile.
  */
-export function kartenText(pfad, gebiet) {
-    const klassen = gezaehlt(gebiet, aktuelleStufe(pfad).klasse).filter((k) => k.anzahl > 0);
+export function kartenText({ klasse }, gebiet) {
+    const klassen = gezaehlt(gebiet, klasse).filter((k) => k.anzahl > 0);
     const zeilen = klassen.length === 1
         ? [ZAHL.format(klassen[0].anzahl)]
         : klassen.map((k) => `${ZAHL.format(k.anzahl)} ${k.mehrzahl}`);
     return [gebiet.bezeichnung, ...zeilen].join("\n");
 }
-/** Hinweis neben dem Krümelpfad: was in der Karte gewählt werden kann. */
-export function ebenenHinweis(pfad, kinder) {
-    const { klasse } = aktuelleStufe(pfad);
-    if (kinder.some((g) => auswahlFuer(g, klasse).length > 0)) {
+/** Hinweis neben der Überschrift: was in der Karte gewählt werden kann. */
+export function ebenenHinweis(stufe, kinder) {
+    if (kinder.some((g) => auswahlFuer(g, stufe.klasse).length > 0)) {
         return `${kinder[0].ebene} in der Karte wählen`;
     }
-    return schritteHier(pfad).length > 0 ? "" : LEER;
+    return schritteHier(stufe).length > 0 ? "" : LEER;
 }
 /**
  * `gebiet_id` unter dem Zeiger. Zuerst zählt die Fläche, bei Überlappung die
@@ -225,8 +219,8 @@ export function ebenenHinweis(pfad, kinder) {
  * zuerst, und zuletzt das angezeigte Gebiet selbst.
  * @param beschriftungen aufsteigend nach dem Abstand der Fläche zum Zeiger
  */
-export function gebietAmZeiger(pfad, flaechen, beschriftungen) {
-    const angezeigt = aktuelleStufe(pfad).gebiet.gebietId;
+export function gebietAmZeiger(stufe, flaechen, beschriftungen) {
+    const angezeigt = stufe.gebiet.gebietId;
     const ids = [...flaechen]
         .sort((a, b) => a.groesse - b.groesse)
         .map((f) => f.gebietId)
@@ -239,9 +233,8 @@ export function gebietAmZeiger(pfad, flaechen, beschriftungen) {
  * nach, solange es Gebiete darunter gibt, und bleibt ohne Arbeitseinheit ohne
  * Folge (null).
  */
-export function klickfolge(pfad, gebiet) {
-    const stufe = aktuelleStufe(pfad);
-    const hier = schritteHier(pfad);
+export function klickfolge(stufe, gebiet) {
+    const hier = schritteHier(stufe);
     if (gebiet.gebietId === stufe.gebiet.gebietId) {
         if (hier.length === 0) {
             return null;

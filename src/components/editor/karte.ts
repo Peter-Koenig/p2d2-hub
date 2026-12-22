@@ -12,7 +12,7 @@
 import { Collection, Feature, Map as OlMap, Overlay, View } from "ol";
 import { altKeyOnly, click, shiftKeyOnly, singleClick } from "ol/events/condition";
 import type MapBrowserEvent from "ol/MapBrowserEvent";
-import { createEmpty, extend, getCenter, isEmpty, type Extent } from "ol/extent";
+import { createEmpty, extend, getCenter, getWidth, isEmpty, type Extent } from "ol/extent";
 import GeoJSON from "ol/format/GeoJSON";
 import type OlGeometrie from "ol/geom/Geometry";
 import MultiPoint from "ol/geom/MultiPoint";
@@ -46,6 +46,7 @@ export interface KartenOptionen {
   ausdehnung: Extent;
   /** Kurze Bezeichnung für die Beschriftung, z. B. die Grabnummer */
   titel: (id: string) => string;
+  istGeaendert: (f: EditorFeature) => boolean;
   /** Kennungen in sinnvoller Reihenfolge, z. B. nach Grabnummer */
   sortiere: (ids: string[]) => string[];
   beiAenderung: (geaendert: { id: string; geometry: Geometry }[]) => void;
@@ -93,6 +94,10 @@ export class EditorKarte {
    */
   readonly #stapel = new Map<string, Set<string>>();
   readonly #stapelVon = new Map<string, string>();
+  /** Zuletzt vom Stapel geholt; danach geht es weiter, wenn nichts ausgewählt ist. */
+  #geholt: string | null = null;
+  /** Hier lag zuletzt ein Stapel; auch das letzte Objekt dort gehört noch dazu. */
+  #stapelplatz = "";
   /** Objekt, das der laufende Klick auswählt */
   #ziel: string | null = null;
   /** Der laufende Klick soll auf das Objekt zoomen. */
@@ -163,11 +168,12 @@ export class EditorKarte {
     this.#geometrien.clear();
     this.#stapel.clear();
     this.#stapelVon.clear();
+    this.#stapelplatz = "";
     const neu: Feature<OlGeometrie>[] = [];
     for (const f of features) {
       const feature = new Feature(this.#format.readGeometry(f.geometry));
       feature.setId(f.id);
-      feature.set("geaendert", f.seq !== null);
+      feature.set("geaendert", this.#o.istGeaendert(f));
       this.#geometrien.set(f.id, f.geometry);
       this.#stapele(feature);
       neu.push(feature);
@@ -186,7 +192,7 @@ export class EditorKarte {
       this.#stapele(feature);
       this.#baueWerkzeug(); // Drehpunkt und Stützpunkte gehören zur alten Geometrie
     }
-    feature.set("geaendert", f.seq !== null);
+    feature.set("geaendert", this.#o.istGeaendert(f));
   }
 
   waehle(ids: readonly string[], zoom = false): void {
@@ -236,15 +242,40 @@ export class EditorKarte {
   }
 
   get hatStapel(): boolean {
-    for (const s of this.#stapel.values()) if (s.size > 1) return true;
-    return false;
+    return this.#groessterStapel() !== undefined;
   }
 
-  /** Nächstes Objekt im Stapel: im Stapel von `id`, sonst im nächstbesten */
-  naechstesImStapel(id: string | null): string | null {
-    const eigener = id && this.#stapel.get(this.#stapelVon.get(id) ?? "");
-    const stapel = eigener && eigener.size > 1 ? eigener : [...this.#stapel.values()].reduce((a, b) => (b.size > a.size ? b : a), new Set<string>());
-    return stapel.size > 1 ? nachfolger(this.#o.sortiere([...stapel]), id) : null;
+  #groessterStapel(): Set<string> | undefined {
+    let groesster: Set<string> | undefined;
+    for (const s of this.#stapel.values()) if (s.size > (groesster?.size ?? 1)) groesster = s;
+    return groesster ?? this.#stapel.get(this.#stapelplatz);
+  }
+
+  /**
+   * Holt ein Objekt vom Stapel in die Mitte des Ausschnitts und wählt es zum
+   * Verschieben aus: `id`, wenn es selbst im Stapel liegt, sonst das nächste
+   * danach aus dem größten Stapel. So muss niemand zum Stapel zurück.
+   */
+  holeVomStapel(id: string | null): void {
+    const letztes = id ?? this.#geholt;
+    let naechstes = id !== null && this.imStapel(id) > 1 ? id : null;
+    if (naechstes === null) {
+      const stapel = this.#groessterStapel();
+      if (!stapel) return;
+      naechstes = nachfolger(this.#o.sortiere([...new Set([...stapel, ...(letztes === null ? [] : [letztes])])]), letztes)!;
+    }
+    const f = this.#quelle.getFeatureById(naechstes) as Feature<OlGeometrie>;
+    const g = f.getGeometry()!;
+    const [x, y] = getCenter(g.getExtent());
+    const ziel = [...this.olMap.getView().getCenter()!];
+    // Dort liegt schon eines: daneben, sonst entstünde ein neuer Stapel
+    const breite = getWidth(g.getExtent()) || 1;
+    while (this.#stapel.has(platz(ziel))) ziel[0] += breite;
+    g.translate(ziel[0] - x, ziel[1] - y);
+    this.#geholt = naechstes;
+    this.#werkzeug = "verschieben";
+    this.#melde([f]);
+    this.waehle([naechstes]);
   }
 
   flaecheM2(id: string): number | null {
@@ -322,10 +353,11 @@ export class EditorKarte {
       const rest = this.#stapel.get(alt)!;
       rest.delete(id);
       if (rest.size === 0) this.#stapel.delete(alt);
+      else this.#stapelplatz = alt;
       // Die Beschriftung mit der Anzahl steht am ersten verbliebenen Objekt
       for (const erstes of [...rest].slice(0, 1)) this.#quelle.getFeatureById(erstes)?.changed();
     }
-    const neu = getCenter(f.getGeometry()!.getExtent()).map((x) => x.toFixed(2)).join(" ");
+    const neu = platz(getCenter(f.getGeometry()!.getExtent()));
     this.#stapelVon.set(id, neu);
     const stapel = this.#stapel.get(neu) ?? new Set<string>();
     this.#stapel.set(neu, stapel.add(id));
@@ -442,6 +474,9 @@ export class EditorKarte {
     return f !== null && this.#zuKlein(f);
   }
 }
+
+/** Schlüssel eines Mittelpunkts, auf den Zentimeter genau */
+const platz = (mitte: number[]) => mitte.map((x) => x.toFixed(2)).join(" ");
 
 /** Nächste Kennung nach `id`, reihum; ohne `id` die erste */
 export function nachfolger(ids: readonly string[], id: string | null): string | null {

@@ -43,12 +43,17 @@ body:has(.ed-arbeitsbereich) > main { min-height: 0; }
 .ed-objekte li button { width: 100%; padding: 0.25rem 0.5rem; border-radius: 0.25rem; text-align: left; }
 .ed-objekte li button:hover { background: #f1f5f9; }
 .ed-objekte li button[aria-pressed="true"] { background: #dcfce7; font-weight: 600; }
+.ed-arbeitsbereich.ed-wahlbereich { grid-template: "karte seite" minmax(0, 1fr) / minmax(0, 1fr) 19rem; }
+@media (max-width: 48rem) { .ed-arbeitsbereich.ed-wahlbereich { grid-template: "karte" minmax(0, 3fr) "seite" minmax(0, 2fr) / minmax(0, 1fr); } }
+.ed-gebiete { margin-top: 0.75rem; font-size: 0.875rem; }
+.ed-gebiete button { display: flex; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 0.375rem 0.5rem; border-radius: 0.25rem; text-align: left; }
+.ed-gebiete button:is(:hover, .ed-betont) { background: #dcfce7; }
 .ed-optionen { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; }
 .ed-fuss { grid-area: fuss; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.875rem; }
 .ed-fuss .ed-klein { flex: 1; }
 /* Vor dem Start füllt die Karte das Fenster, danach gleiten die Bedienelemente vom Rand herein */
-.ed-arbeitsbereich:not([data-offen], .qs-bereich) > .ed-karte { grid-area: 1 / 1 / -1 / -1; }
-.ed-arbeitsbereich:not([data-offen], .qs-bereich) > :is(.ed-leiste, .ed-fuss, .ed-seite) { display: none; }
+.ed-arbeitsbereich:not([data-offen], .qs-bereich, .ed-wahlbereich) > .ed-karte { grid-area: 1 / 1 / -1 / -1; }
+.ed-arbeitsbereich:not([data-offen], .qs-bereich, .ed-wahlbereich) > :is(.ed-leiste, .ed-fuss, .ed-seite) { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .ed-arbeitsbereich[data-offen] > :is(.ed-leiste, .ed-seite, .ed-fuss) { animation: ed-herein 0.35s ease-out backwards; }
   .ed-arbeitsbereich[data-offen] > .ed-leiste { --von: -100% 0; }
@@ -89,12 +94,15 @@ body:has(.ed-arbeitsbereich) > main { min-height: 0; }
 .ed-hover dd { overflow-wrap: anywhere; }
 
 dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border-radius: 0.75rem; box-shadow: 0 20px 40px rgb(0 0 0 / 0.3); }
+dialog#ed-fertig[open] { width: min(38rem, calc(100vw - 2rem)); }
 .ed-dialog::backdrop { background: rgb(15 23 42 / 0.45); }
 .ed-dialog h2 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
 .ed-dialogmeldung { min-height: 1.5rem; margin-top: 0.75rem; font-size: 0.875rem; font-weight: 600; }
 .ed-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; margin-top: 1rem; }
 :is(.ed-fuss, .ed-knoepfe) :is(button, a) { padding: 0.375rem 0.875rem; border: 1px solid #94a3b8; border-radius: 0.375rem; background: #fff; color: #1e293b; font-size: 0.875rem; }
 :is(.ed-fuss, .ed-knoepfe) .ed-haupt { border-color: #15803d; background: #15803d; color: #fff; }
+/* Zurückhaltend: Fertig melden kommt seltener vor als Speichern */
+.ed-knoepfe .ed-fertig { border-color: #8aa394; background: #e3ebe5; color: #2f4a3a; }
 .ed-knoepfe .ed-gefahr { border-color: #b91c1c; color: #b91c1c; }
 .ed-link { color: #1d4ed8; text-align: left; text-decoration: underline; font-size: 0.875rem; }
 .ed-arbeitsbereich button { cursor: pointer; }

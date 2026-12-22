@@ -115,7 +115,7 @@ describe("WFSLayerManager", () => {
       "gebiete: thema='fahrradstaender' AND (gebiet_id=1 OR eltern_id=1)",
     ]);
     expect(manager.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Stadtbezirk in der Karte wählen" });
-    expect(manager.getAnsicht().pfad).toHaveLength(1);
+    expect(manager.getAnsicht().stufe).toMatchObject({ gebiet: { gebietId: 1 }, klasse: null });
   });
 
   it.each([
@@ -131,7 +131,7 @@ describe("WFSLayerManager", () => {
     expect(abfragen[1]).toBe(
       "geo-containers: wp_name='de-Köln' AND container_type='administrative' AND osm_admin_level=9",
     );
-    expect(manager.getAnsicht()).toEqual({ status: "bereit", pfad: null, hinweis: "" });
+    expect(manager.getAnsicht()).toEqual({ status: "bereit", stufe: null, hinweis: "" });
   });
 
   it("weist auf eine leere Auswahl und auf Fehler hin", async () => {
@@ -146,7 +146,7 @@ describe("WFSLayerManager", () => {
     wfs = () => antwort([], 500);
     mapState.setSelectedCategory("fahrradstaender");
     await ruhe();
-    expect(manager.getAnsicht()).toMatchObject({ status: "fehler", pfad: null });
+    expect(manager.getAnsicht()).toMatchObject({ status: "fehler", stufe: null });
     vi.restoreAllMocks();
   });
 
@@ -163,7 +163,7 @@ describe("WFSLayerManager", () => {
     await ruhe();
     spaet(antwort([zeile("friedhoefe", 1, null, null)]));
     await ruhe();
-    expect(manager.getAnsicht()).toEqual({ status: "bereit", pfad: null, hinweis: "" });
+    expect(manager.getAnsicht()).toEqual({ status: "bereit", stufe: null, hinweis: "" });
   });
 
   it("wählt am Zeiger die Fläche, nicht die Beschriftung eines Nachbarn", async () => {

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
 // @p2d2/core — sichert Änderungen regelmäßig als Entwurf auf dem Server, sonst
-// hält ein Lebenszeichen die Sitzung offen. Es läuft immer nur ein Aufruf.
+// hält ein Lebenszeichen die Sitzung offen. Ohne Eingaben bleibt es aus: Ein
+// vergessener Tab soll die Arbeitseinheit nicht sperren. Es läuft immer nur ein Aufruf.
 import type { Arbeitsstand } from "./arbeitsstand";
 import { SitzungsFehler, type SitzungsClient } from "./client";
 
@@ -16,7 +17,7 @@ export interface Sicherungsstatus {
 }
 
 export interface SicherungOptionen {
-  client: Pick<SitzungsClient, "sichere" | "herzschlag" | "sichereBeimVerlassen">;
+  client: Pick<SitzungsClient, "sichere" | "herzschlag" | "zustand" | "sichereBeimVerlassen">;
   stand: Arbeitsstand;
   sitzung: number;
   bearbeitbar: readonly string[];
@@ -36,6 +37,8 @@ export class Sicherung {
   #timer: unknown = null;
   #fehlversuche = 0;
   #aktiv = false;
+  /** Eingaben seit dem letzten Lebenszeichen */
+  #eingabe = false;
   #ablauf: Date | null = null;
   #fehler: SitzungsFehler | null = null;
   #beendet = false;
@@ -61,6 +64,11 @@ export class Sicherung {
     this.#o.zeitgeber.clearTimeout(this.#timer);
   }
 
+  /** Bei jeder Eingabe aufrufen: Nur dann verlängert der nächste Lauf die Sitzung. */
+  eingabe(): void {
+    this.#eingabe = true;
+  }
+
   /** Nach jeder Änderung aufrufen, damit die Anzeige stimmt. */
   aenderung(): void {
     this.#melde();
@@ -68,6 +76,7 @@ export class Sicherung {
 
   /** Sofort sichern. Wirft den Fehler des Servers, wenn etwas offen bleibt. */
   async jetzt(): Promise<void> {
+    this.#eingabe = true;
     await this.#laufend;
     await this.#lauf();
     if (this.#fehler) throw this.#fehler;
@@ -113,7 +122,13 @@ export class Sicherung {
           if (!(e instanceof SitzungsFehler) || !this.#merkeAblehnungen(e, features)) throw e;
         }
       }
-      if (!gesendet) this.#ablauf = new Date((await client.herzschlag(sitzung)).ablauf);
+      if (!gesendet) {
+        const verlaengern = this.#eingabe;
+        this.#eingabe = false; // Was ab jetzt kommt, zählt für den nächsten Lauf
+        const s = await (verlaengern ? client.herzschlag(sitzung) : client.zustand(sitzung));
+        if (s.zustand !== "active" && s.zustand !== "paused") throw new SitzungsFehler(410, "SITZUNG_BEENDET", "Die Sitzung ist nicht mehr aktiv.");
+        this.#ablauf = new Date(s.ablauf);
+      }
       this.#fehlversuche = 0;
       this.#fehler = null;
       this.#plane(this.#o.intervallMs);

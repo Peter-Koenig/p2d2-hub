@@ -44,14 +44,15 @@ describe("js/navigation.js (erzeugt)", () => {
     const lauf = (m: typeof quelle) => {
       const kommune = m.parseGebiet(zeile(512, null, [grab]));
       const friedhof = m.parseGebiet(zeile(9, 512, [grab, flur]));
-      const pfad = m.pfadVor(m.pfadAb(kommune), friedhof, "grab");
-      const folge = m.klickfolge(m.pfadAb(kommune), friedhof);
+      const oben = { gebiet: kommune, klasse: null };
+      const folge = m.klickfolge(oben, friedhof);
       return {
         cql: [m.einstiegCql("friedhoefe", "de-L'x"), m.ebeneCql("friedhoefe", 9)],
         folge,
         texte: folge?.schritte.map(m.schrittText),
-        pfad: pfad.map(m.stufenText),
-        karte: m.kartenText(m.pfadAb(kommune), friedhof),
+        ziele: folge?.schritte.map((s) => m.schrittZiel(friedhof, s)),
+        titel: m.stufenText({ gebiet: friedhof, klasse: "grab" }),
+        karte: m.kartenText(oben, friedhof),
       };
     };
     expect(lauf(erzeugt as unknown as typeof quelle)).toEqual(lauf(quelle));

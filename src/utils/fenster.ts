@@ -56,15 +56,20 @@ export function verbindeLeiste(): void {
   });
 }
 
+/** Schließt das eigene Fenster; einen Tab, den kein Skript geöffnet hat, führt es zu `ersatz`. */
+export function verlasse(ersatz: string): void {
+  window.close();
+  // Manche Browser schließen nur Fenster, die ein Skript geöffnet hat
+  setTimeout(() => location.assign(ersatz), 300);
+}
+
 /** Eigenes Fenster: Der Rückweg schließt es, dahinter wartet die Karte oder die Liste. */
 export function verbindeFenster(): void {
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-zurueck]")) {
     link.textContent = "Fenster schließen";
     link.addEventListener("click", (e) => {
       e.preventDefault();
-      window.close();
-      // Manche Browser schließen nur Fenster, die ein Skript geöffnet hat
-      setTimeout(() => location.assign(link.href), 300);
+      verlasse(link.href);
     });
   }
   document.querySelector("a.ed-marke")?.removeAttribute("href");

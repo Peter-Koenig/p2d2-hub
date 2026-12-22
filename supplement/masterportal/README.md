@@ -139,8 +139,8 @@ ersetzt:
 
 ### p2d2FeatureEditor (Typ `javascript`)
 
-Zeigt p2d2Selector Gebiete, führt ein Klick wie in der Standalone-Karte zur
-nächsten Ebene oder in den Editor (`js/gebietFlow.js`). Für Themen ohne Gebiete
+Zeigt p2d2Selector Gebiete, öffnet ein Klick wie in der Standalone-Karte das
+Editor-Fenster (`js/gebietFlow.js`). Für Themen ohne Gebiete
 gilt:
 
 1. Prüfung per WFS (über den Stage-Proxy, `count=1`), ob Kind-Features
@@ -155,8 +155,9 @@ gilt:
 4. Die Karte zoomt in jedem Fall auf das Feature.
 
 Zeigt der Auswahl-Layer Gebiete (Abschnitt „Gebiete und Arbeitseinheiten“),
-gilt das alles nicht: Der Klick führt dann ohne Kinderprüfung zur nächsten Ebene
-oder öffnet `/editor/<thema>/<featureType>/<einheit_id>`.
+gilt das alles nicht: Der Klick zoomt dann ohne Kinderprüfung auf das Gebiet und
+öffnet `/editor/<thema>/<featureType>/<einheit_id>` oder die Wahl des
+Teilgebiets unter `/editor/<thema>/gebiet/<gebiet_id>`.
 
 Für die konfigurierten Layer ist das GFI abgeschaltet (`gfiAttributes: "ignore"`
 in `services-p2d2.json`), damit kein zweites Fenster erscheint.
@@ -573,10 +574,11 @@ dort.
    gemeldet.
 3. Klick: `p2d2FeatureEditor` übergibt die Treffer dem Getter
    `Modules/P2d2Selector/gebietKlick`. Genau ein Schritt läuft direkt, bei
-   mehreren fragt ein Dialog. „Weiter“ ruft `Modules/P2d2Selector/weiter`, eine
-   Arbeitseinheit öffnet den Editor. Es zählt die Fläche unter dem Zeiger, bei
+   mehreren fragt ein Dialog. Jeder Schritt zoomt auf das Gebiet und öffnet ein
+   Fenster: bei einer Arbeitseinheit den Editor, bei einem unterteilten Gebiet
+   die Seite `/editor/<thema>/gebiet/<gebiet_id>`, auf der das Teilgebiet gewählt
+   wird. Teilgebiete zeigt die Portal-Karte nicht. Es zählt die Fläche unter dem Zeiger, bei
    Überlappung die kleinste, erst danach die Beschriftung.
-4. Rückweg: Krümelpfad im Panel (Aktion `zurueck`).
 
 - **Gemeinsame Logik:** `js/navigation.js` ist aus
   `packages/core/src/navigation/navigation.ts` erzeugt und wird nicht von Hand

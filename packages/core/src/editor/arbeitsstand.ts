@@ -18,8 +18,10 @@ export interface Stand {
 
 export interface EditorFeature extends Stand {
   id: string;
-  /** `null`: seit Beginn der Sitzung unverändert */
+  /** `null`: seit Beginn der Sitzung nicht bearbeitet */
   seq: number | null;
+  /** Nur vom Server: `false`, wenn der Entwurf dem Stand zu Beginn gleicht */
+  geaendert?: boolean;
 }
 
 interface Schritt {
@@ -32,6 +34,8 @@ const MAX_SCHRITTE = 200;
 
 export class Arbeitsstand {
   readonly #features = new Map<string, EditorFeature>();
+  /** Stand zu Beginn der Sitzung; fehlt, wenn sie mit Änderungen fortgesetzt wird */
+  readonly #anfang = new Map<string, Stand>();
   /** Noch nicht vom Server bestätigt */
   readonly #offen = new Set<string>();
   #seq: number;
@@ -39,7 +43,10 @@ export class Arbeitsstand {
   #vor: Schritt[] = [];
 
   constructor(features: Iterable<EditorFeature>, letzteSeq: number) {
-    for (const f of features) this.#features.set(f.id, f);
+    for (const f of features) {
+      this.#features.set(f.id, f);
+      if (f.seq === null || f.geaendert === false) this.#anfang.set(f.id, f);
+    }
     this.#seq = letzteSeq;
   }
 
@@ -52,10 +59,14 @@ export class Arbeitsstand {
   get anzahl(): number {
     return this.#features.size;
   }
-  /** Seit Beginn der Sitzung bearbeitet, auch wenn schon gesichert */
+  /** Seit Beginn der Sitzung geändert, auch wenn schon gesichert; Rückgängiges zählt nicht. */
+  istGeaendert(f: EditorFeature): boolean {
+    const anfang = this.#anfang.get(f.id);
+    return f.seq !== null && (!anfang || !gleich(anfang, f));
+  }
   get geaendert(): number {
     let n = 0;
-    for (const f of this.#features.values()) if (f.seq !== null) n++;
+    for (const f of this.#features.values()) if (this.istGeaendert(f)) n++;
     return n;
   }
   get letzteSeq(): number {

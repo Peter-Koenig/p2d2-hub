@@ -124,11 +124,11 @@ export class SitzungsClient {
   async features(id: number): Promise<{ features: EditorFeature[]; letzteSeq: number }> {
     const { features, letzteSeq } = await this.#rufe<{
       letzteSeq: number;
-      features: { id: string; geometry: Geometry; properties: Record<string, Attributwert>; seq: number | null; osmAbgeleitet: boolean }[];
+      features: { id: string; geometry: Geometry; properties: Record<string, Attributwert>; seq: number | null; geaendert: boolean; osmAbgeleitet: boolean }[];
     }>("GET", `/sessions/${id}/features`);
     return {
       letzteSeq,
-      features: features.map((f) => ({ id: f.id, geometry: f.geometry, properties: f.properties, seq: f.seq, osmAbgeleitet: f.osmAbgeleitet })),
+      features: features.map((f) => ({ id: f.id, geometry: f.geometry, properties: f.properties, seq: f.seq, geaendert: f.geaendert, osmAbgeleitet: f.osmAbgeleitet })),
     };
   }
   sichere(id: number, features: readonly EditorFeature[], bearbeitbar: readonly string[]): Promise<Sicherungsergebnis> {

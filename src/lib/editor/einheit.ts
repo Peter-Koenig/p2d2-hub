@@ -3,6 +3,7 @@
 // p2d2: Angaben zur Arbeitseinheit für die Editorseite
 import type { Geometry } from "geojson";
 import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
+import { parseGebiet, type Gebiet } from "@p2d2/core/navigation";
 import { ladeMaengel, type QsMangel } from "@p2d2/core/qs";
 import { ApiFehler, fehlerAusDb, tab, type Kontext } from "@p2d2/core/sitzungen";
 
@@ -84,6 +85,33 @@ export async function ladeKategorien(k: Kontext, wpNamen: readonly string[]): Pr
       [JSON.stringify(wpNamen.map((n) => n.normalize("NFC")))],
     );
     return zeilen.map((z) => ({ wpName: z.wp_name, thema: z.thema, mehrzahl: z.label_mehrzahl, anzahl: z.n }));
+  } catch (e) {
+    throw fehlerAusDb(e);
+  }
+}
+
+export interface GebietZeile {
+  gebiet: Gebiet;
+  /** EPSG:4326 */
+  geometrie: Geometry;
+}
+
+/** Ein veröffentlichtes Gebiet eines Themas mit seinen Teilgebieten; `null`, wenn es das Gebiet nicht gibt. */
+export async function ladeGebiete(k: Kontext, thema: string, gebietId: number) {
+  try {
+    const zeilen = await k.db.unsafe(
+      `SELECT thema, gebiet_id, eltern_id, ebene, bezeichnung, ist_kommune, anzahl, klassen, wp_name, ST_AsGeoJSON(geom, 9) AS geom,
+              ARRAY[ST_XMin(geom), ST_YMin(geom), ST_XMax(geom), ST_YMax(geom)] AS ausdehnung
+         FROM ${tab(k, "v_gebiete")} WHERE thema = $1 AND (gebiet_id = $2 OR eltern_id = $2)`,
+      [thema, gebietId],
+    );
+    const eigene = zeilen.find((z) => z.gebiet_id === gebietId);
+    if (!eigene) return null;
+    return {
+      wpName: eigene.wp_name as string,
+      ausdehnung: eigene.ausdehnung as Ausdehnung,
+      zeilen: zeilen.map((z): GebietZeile => ({ gebiet: parseGebiet(z), geometrie: JSON.parse(z.geom) })),
+    };
   } catch (e) {
     throw fehlerAusDb(e);
   }

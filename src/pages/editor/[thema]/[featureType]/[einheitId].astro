@@ -6,6 +6,7 @@ import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import "../../../../styles/editor.css";
 import { ERKLAERUNG_FASSUNG, ERKLAERUNG_LINKS } from "@p2d2/core/erklaerung";
 import { findeKlasse } from "@p2d2/core/klassen";
+import { gebietAdresse } from "@p2d2/core/navigation";
 import { ABSCHLUSSPUNKTE, ApiFehler, pruefeVerwaltung } from "@p2d2/core/sitzungen";
 import { getUserSession } from "../../../../lib/auth/session";
 import { ladeEinheitAngaben, type EinheitAngaben } from "../../../../lib/editor/einheit";
@@ -21,6 +22,11 @@ const { thema = "", featureType = "", einheitId = "" } = Astro.params;
 // Lesezeichen aus der Zeit, als sich Grabflure und Gräber ein Thema teilten
 const eigenesThema = findeKlasse(featureType)?.thema;
 if (eigenesThema && eigenesThema !== thema) return Astro.redirect(`/editor/${eigenesThema}/${featureType}/${encodeURIComponent(einheitId)}`);
+
+// Aus der Wahl eines Teilgebiets geöffnet: Dorthin geht es auch zurück
+const gebiet = Astro.url.searchParams.get("gebiet") ?? "";
+const auswahl = /^\d{1,9}$/.test(gebiet) ? gebietAdresse(thema, Number(gebiet), featureType) : null;
+const anmelden = `/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`;
 
 let einheit: EinheitAngaben | null = null;
 let stoerung = "";
@@ -57,6 +63,7 @@ const daten: EditorDaten | null = einheit && {
   grenze: einheit.grenze,
   ausdehnung: einheit.ausdehnung,
   maengel: einheit.maengel,
+  auswahl,
 };
 const datum = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
 const HERKUNFT = { abschluss: "", timeout: "nach Ablauf gesichert", ruecksetzen: "zurückgesetzt" };
@@ -86,7 +93,7 @@ const WERKZEUGE = [
   {!einheit && (
     <div class="ed-leer">
       <h1>{stoerung || "Diese Arbeitseinheit gibt es nicht oder sie ist nicht veröffentlicht."}</h1>
-      <p><a href="/" data-zurueck>Zur Startseite</a> oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>als Verwaltung anmelden</a></p>
+      <p><a href="/" data-zurueck>Zur Startseite</a> oder <a href={anmelden}>als Verwaltung anmelden</a></p>
     </div>
   )}
 
@@ -106,7 +113,7 @@ const WERKZEUGE = [
         <hr />
         <button type="button" id="ed-zurueck" title="Rückgängig (Strg+Z)" disabled><span aria-hidden="true">↶</span>Rückgängig</button>
         <button type="button" id="ed-vor" title="Wiederholen (Strg+Y)" disabled><span aria-hidden="true">↷</span>Wiederholen</button>
-        <button type="button" id="ed-naechstes" data-taste="n" title="Nächstes Objekt vom Stapel auswählen (N)" hidden><span aria-hidden="true">⧉</span>Vom Stapel</button>
+        <button type="button" id="ed-naechstes" data-taste="n" title="Nächstes Objekt vom Stapel in die Mitte der Karte holen (N)" hidden><span aria-hidden="true">⧉</span>Vom Stapel</button>
         <button type="button" id="ed-alles" title="Ganze Arbeitseinheit zeigen"><span aria-hidden="true">⤢</span>Alles zeigen</button>
       </div>
 
@@ -187,12 +194,12 @@ const WERKZEUGE = [
           {pruefbar && <p class="ed-klein"><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
           {!isAuthenticated && (
             <p class="ed-klein">
-              Gerne kannst Du auch einen <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>Account</a> erstellen, der nur(!) solche Angaben speichert.
+              Gerne kannst Du auch einen <a href={anmelden}>Account</a> erstellen, der nur(!) solche Angaben speichert.
             </p>
           )}
           <p id="ed-start-meldung" class="ed-dialogmeldung" role="alert"></p>
           <div class="ed-knoepfe">
-            <a href="/" data-zurueck>Zurück</a>
+            {auswahl ? <a href={auswahl}>Zurück zur Auswahl</a> : <a href="/" data-zurueck>Zurück</a>}
             <button id="ed-start-knopf" class="ed-haupt">Bearbeitung starten</button>
           </div>
         </form>
@@ -223,8 +230,8 @@ const WERKZEUGE = [
             <label class="ed-feld"><span>Kommentar (freiwillig)</span><textarea name="kommentar" maxlength="500" rows="2"></textarea></label>
             <div class="ed-knoepfe">
               <button value="">Weiter bearbeiten</button>
-              <button value="speichern">Speichern ohne Freigabe</button>
-              <button value="freigeben" class="ed-haupt">Alle Objekte fertig bearbeitet</button>
+              <button value="freigeben" id="ed-freigeben" class="ed-fertig">Alles fertig, bitte QS-1</button>
+              <button value="speichern" class="ed-haupt">Speichern ohne Freigabe</button>
             </div>
           </fieldset>
           <p id="ed-fertig-meldung" class="ed-dialogmeldung" role="alert"></p>
@@ -244,8 +251,8 @@ const WERKZEUGE = [
         </form>
       </dialog>
 
-      <dialog id="ed-ende" class="ed-dialog" aria-label="Sitzung beendet">
-        <h2>Sitzung beendet</h2>
+      <dialog id="ed-ende" class="ed-dialog" aria-label="Sitzung abgelaufen">
+        <h2>Sitzung abgelaufen</h2>
         <p id="ed-ende-text"></p>
         <div class="ed-knoepfe">
           <a href="/" data-zurueck>Zur Startseite</a>

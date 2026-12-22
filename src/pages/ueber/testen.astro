@@ -148,46 +148,17 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                             <p class="text-gray-700 leading-relaxed mb-4">
                                 Olaf zoomt mit dem Mausrad in den Kölner Norden,
                                 bis er den <strong>Nordfriedhof</strong> gut
-                                erkennt, und klickt ihn an. Hier gibt es zwei
-                                Möglichkeiten. Deshalb fragt ein Dialog, was er
-                                tun möchte:
+                                erkennt, und klickt ihn an. Die Karte zoomt auf
+                                den Friedhof, und der Editor öffnet sich in
+                                einem eigenen Fenster. Blockiert der Browser das
+                                Fenster, bietet p2d2 einen Knopf an, der es noch
+                                einmal öffnet.
                             </p>
-                            <ul class="space-y-2 mb-4">
-                                <li class="flex items-start">
-                                    <span class="text-primary-600 mr-3 mt-1">•</span>
-                                    <span class="text-gray-700">
-                                        <strong>Grabflure bearbeiten:</strong>
-                                        Die Flächen des Friedhofs, auf denen die
-                                        Gräber liegen.
-                                    </span>
-                                </li>
-                                <li class="flex items-start">
-                                    <span class="text-primary-600 mr-3 mt-1">•</span>
-                                    <span class="text-gray-700">
-                                        <strong>Gräber: weiter zu den
-                                        Teilgebieten:</strong> Die einzelnen
-                                        Gräber. Das sind so viele, dass sie nach
-                                        Grabfluren aufgeteilt sind.
-                                    </span>
-                                </li>
-                            </ul>
-                            <p class="text-gray-700 leading-relaxed mb-4">
-                                Olaf möchte Gräber an ihren Platz legen und
-                                wählt die zweite Möglichkeit. Gibt es nur eine,
-                                geht es ohne Rückfrage weiter.
-                            </p>
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <img
-                                    src="/images/testseite/p2d2-testen_03_Nordfriedhof.jpg"
-                                    alt="Kartenausschnitt mit dem Nordfriedhof und seinem neuen Teil, jeweils mit der Zahl der Gräber und Grabflure"
-                                    class="rounded-xl shadow-lg border-2 border-gray-200"
-                                />
-                                <img
-                                    src="/images/testseite/p2d2-testen_03_Auswahldialog.jpg"
-                                    alt="Dialog zum Nordfriedhof mit den Möglichkeiten „Grabflure bearbeiten“ und „Gräber: weiter zu den Teilgebieten“"
-                                    class="rounded-xl shadow-lg border-2 border-gray-200"
-                                />
-                            </div>
+                            <img
+                                src="/images/testseite/p2d2-testen_03_Nordfriedhof.jpg"
+                                alt="Kartenausschnitt mit dem Nordfriedhof und seinem neuen Teil, jeweils mit der Zahl der Gräber"
+                                class="rounded-xl shadow-lg border-2 border-gray-200"
+                            />
                         </div>
                     </div>
                 </div>
@@ -207,22 +178,22 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 Grabflur 006D auswählen
                             </h3>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Jetzt zeigt die Karte die Grabflure des
-                                Nordfriedhofs. Olaf zoomt weiter hinein, bis
-                                auch die kleinen Flächen beschriftet sind, und
+                                Ein Friedhof hat so viele Gräber, dass sie nach
+                                Grabfluren aufgeteilt sind. Deshalb zeigt der
+                                Editor zuerst alle Grabflure des Nordfriedhofs,
+                                links in der Karte und rechts als Liste. Olaf
                                 klickt auf <strong>Nordfriedhof-006D</strong>.
                                 Dort warten 32 Gräber.
                             </p>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Oben links steht der
-                                <strong>Krümelpfad</strong>: „Köln ›
-                                Nordfriedhof · Gräber“. Er zeigt, wo Olaf gerade
-                                ist. Mit einem Klick auf „Köln“ kommt er zurück
-                                zu allen Friedhöfen.
+                                Fährt er mit der Maus über einen Eintrag der
+                                Liste, hebt die Karte die Fläche hervor. Vom
+                                Startdialog kommt er mit <strong>„Zurück zur
+                                Auswahl“</strong> wieder hierher.
                             </p>
                             <img
                                 src="/images/testseite/p2d2-testen_04_Grabflure.jpg"
-                                alt="Grabflure des Nordfriedhofs in der Karte, darunter Nordfriedhof-006D mit 32 Gräbern, oben links der Krümelpfad"
+                                alt="Grabflure des Nordfriedhofs in der Karte und als Liste, hervorgehoben ist Nordfriedhof-006D mit 32 Gräbern"
                                 class="rounded-xl shadow-lg border-2 border-gray-200"
                             />
                         </div>
@@ -244,15 +215,12 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 Bearbeitung starten
                             </h3>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Der Editor öffnet sich in einem eigenen Fenster.
-                                Blockiert der Browser das Fenster, bietet p2d2
-                                einen Knopf an, der es noch einmal öffnet.
-                            </p>
-                            <p class="text-gray-700 leading-relaxed mb-4">
-                                Zuerst erscheint ein Dialog. Er nennt die Zahl
-                                der Objekte, den Zustand der Grabflur und den
-                                Stand, mit dem Olaf beginnt. Olaf klickt auf
-                                <strong>„Bearbeitung starten“</strong>.
+                                Bevor es losgeht, erscheint ein Dialog. Er nennt
+                                die Zahl der Objekte, den Zustand der Grabflur
+                                und den Stand, mit dem Olaf beginnt. Olaf stimmt
+                                der Veröffentlichung seiner Änderungen zu und
+                                klickt auf <strong>„Bearbeitung
+                                starten“</strong>.
                             </p>
                             <ul class="space-y-2 mb-4">
                                 <li class="flex items-start">
@@ -306,7 +274,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 Der virtuelle Grab-Stapel
                             </h3>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Mitten in der Grabflur sieht Olaf ein blaues
+                                Mitten in der Grabflur sieht Olaf ein rotes
                                 Feld mit der Aufschrift „Stapel: 32“. Das ist
                                 der <strong>virtuelle Grab-Stapel</strong>. Die
                                 Kommune liefert die Gräber ohne genaue Lage.
@@ -321,9 +289,11 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                     <span class="text-primary-600 mr-3 mt-1">•</span>
                                     <span class="text-gray-700">
                                         <strong>Taste N</strong> oder der Knopf
-                                        <strong>„Vom Stapel“</strong> wählt das
-                                        nächste Grab, sortiert nach der
-                                        Grabnummer.
+                                        <strong>„Vom Stapel“</strong> holt das
+                                        nächste Grab in die Mitte der Karte,
+                                        sortiert nach der Grabnummer. Olaf kann
+                                        also dort bleiben, wo er gerade
+                                        arbeitet.
                                     </span>
                                 </li>
                                 <li class="flex items-start">
@@ -367,9 +337,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 Hintergrundkarten kombinieren
                             </h3>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Woher weiß Olaf, wohin ein Grab gehört? Dafür
-                                gibt es rechts die Auswahl
-                                <strong>„Hintergrund“</strong>:
+                                Woher weiß Olaf, wohin ein Grab gehört? Zu
+                                Beginn sieht er <strong>OpenStreetMap</strong>,
+                                die freie Karte der Community. Rechts kann er
+                                weitere Karten darüberlegen:
                             </p>
                             <ul class="space-y-2 mb-4">
                                 <li class="flex items-start">
@@ -382,8 +353,9 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 <li class="flex items-start">
                                     <span class="text-primary-600 mr-3 mt-1">•</span>
                                     <span class="text-gray-700">
-                                        <strong>basemap.de:</strong> Die
-                                        amtliche Karte von Deutschland.
+                                        <strong>Regler:</strong> Er bestimmt,
+                                        wie stark die Karte darüber zu sehen
+                                        ist.
                                     </span>
                                 </li>
                                 <li class="flex items-start">
@@ -391,34 +363,20 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                     <span class="text-gray-700">
                                         <strong>Friedhofsplan:</strong> Der Plan
                                         der Stadt Köln mit den Nummern der
-                                        Gräber.
-                                    </span>
-                                </li>
-                                <li class="flex items-start">
-                                    <span class="text-primary-600 mr-3 mt-1">•</span>
-                                    <span class="text-gray-700">
-                                        <strong>OpenStreetMap:</strong> Die
-                                        freie Karte der Community.
+                                        Gräber. Die Nummern stimmen, die Lage
+                                        weicht bei manchen Friedhöfen um einige
+                                        Meter ab. Maßgeblich ist das Luftbild.
                                     </span>
                                 </li>
                             </ul>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Mit <strong>„Überlagern mit“</strong> legt Olaf
-                                eine zweite Karte darüber. Der Regler
-                                <strong>„Deckkraft“</strong> bestimmt, wie stark
-                                sie zu sehen ist. Im Bild liegt OpenStreetMap
-                                halb durchsichtig über dem Luftbild.
-                            </p>
-                            <p class="text-gray-700 leading-relaxed mb-4">
-                                Verschiebt Olaf ein Grab, während OpenStreetMap
-                                zu sehen ist, gilt die Lage als daraus
-                                übernommen. Der Editor vermerkt das von selbst.
-                                Olaf blendet OpenStreetMap wieder aus und
-                                arbeitet mit dem Luftbild weiter.
+                                Im Bild liegt das Luftbild halb durchsichtig
+                                über OpenStreetMap. Zum Arbeiten stellt Olaf es
+                                auf volle Deckkraft.
                             </p>
                             <img
                                 src="/images/testseite/p2d2-testen_07_Hintergrund.jpg"
-                                alt="Luftbild der Grabflur mit halb durchsichtiger OpenStreetMap darüber, rechts die Auswahl der Karten und der Regler für die Deckkraft"
+                                alt="OpenStreetMap mit halb durchsichtigem Luftbild darüber, rechts die Auswahl der Karten und der Regler für die Deckkraft"
                                 class="rounded-xl shadow-lg border-2 border-gray-200"
                             />
                         </div>
@@ -478,10 +436,9 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 <li class="flex items-start">
                                     <span class="text-primary-600 mr-3 mt-1">•</span>
                                     <span class="text-gray-700">
-                                        <strong>„An Nachbarn und Grenze
-                                        einrasten“</strong> hilft, Gräber genau
-                                        aneinander oder an den Rand der Grabflur
-                                        zu setzen. Das lässt sich abschalten.
+                                        <strong>„An Nachbarn einrasten“</strong>
+                                        hilft, Gräber genau aneinander zu
+                                        setzen. Das lässt sich abschalten.
                                     </span>
                                 </li>
                                 <li class="flex items-start">
@@ -505,7 +462,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                             <p class="text-gray-700 leading-relaxed mb-4">
                                 Grab für Grab wird der Stapel kleiner. Am Ende
                                 liegen alle 32 Gräber an ihrem Platz.
-                                Bearbeitete Gräber sind orange umrandet.
+                                Bearbeitete Gräber sind violett umrandet.
                             </p>
                             <img
                                 src="/images/testseite/p2d2-testen_08_Fertig.jpg"
@@ -585,20 +542,20 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 <li class="flex items-start">
                                     <span class="text-primary-600 mr-3 mt-1">•</span>
                                     <span class="text-gray-700">
-                                        <strong>„Alle Objekte fertig
-                                        bearbeitet“:</strong> Es entsteht eine
-                                        neue Version, und sie geht in die
-                                        Prüfung.
+                                        <strong>„Speichern ohne
+                                        Freigabe“:</strong> Es entsteht eine
+                                        neue Version, die Arbeit kann später
+                                        weitergehen. Das ist der richtige Knopf
+                                        für zwischendurch.
                                     </span>
                                 </li>
                                 <li class="flex items-start">
                                     <span class="text-primary-600 mr-3 mt-1">•</span>
                                     <span class="text-gray-700">
-                                        <strong>„Speichern ohne
-                                        Freigabe“:</strong> Es entsteht auch
-                                        eine neue Version. Sie wird aber noch
-                                        nicht geprüft, und die Arbeit kann
-                                        später weitergehen.
+                                        <strong>„Alles fertig, bitte
+                                        QS-1“:</strong> Es entsteht auch eine
+                                        neue Version. Sie geht sofort in die
+                                        erste Prüfung.
                                     </span>
                                 </li>
                                 <li class="flex items-start">
@@ -610,10 +567,12 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
                                 </li>
                             </ul>
                             <p class="text-gray-700 leading-relaxed mb-4">
-                                Frühere Versionen und der ursprüngliche Import
-                                bleiben immer erhalten. Wer nur etwas
-                                ausprobieren wollte, klickt auf „Abbrechen“ und
-                                verwirft die Änderungen.
+                                Danach schließt sich der Editor von selbst, und
+                                Olaf landet wieder bei den Grabfluren des
+                                Friedhofs. Frühere Versionen und der
+                                ursprüngliche Import bleiben immer erhalten. Wer
+                                nur etwas ausprobieren wollte, klickt auf
+                                „Abbrechen“ und verwirft die Änderungen.
                             </p>
                             <img
                                 src="/images/testseite/p2d2-testen_10_Abschliessen.jpg"

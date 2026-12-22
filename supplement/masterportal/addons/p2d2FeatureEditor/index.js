@@ -5,8 +5,8 @@
 // Klick auf ein Feature eines konfigurierten Layers prüft per WFS, ob
 // Kind-Features existieren, öffnet dann den Astro-Feature-Editor in einem
 // eigenen Fenster oder zeigt einen Info-Dialog, und zoomt auf das Feature.
-// Zeigt p2d2Selector Gebiete (Getter Modules/P2d2Selector/pfad), führt der
-// Klick stattdessen zur nächsten Ebene oder zur Arbeitseinheit (gebietFlow.js).
+// Zeigt p2d2Selector Gebiete (Getter Modules/P2d2Selector/stufe), öffnet der
+// Klick stattdessen die Arbeitseinheit oder die Wahl des Teilgebiets (gebietFlow.js).
 // Fachwerte stehen nicht hier, sondern in portal/resources/p2d2-editor-config.json.
 //
 // Ladezeitpunkt: Masterportal importiert Add-ons vor initializeMaps
@@ -142,7 +142,6 @@ function register (map, layers) {
     const flow = createClickFlow({fetchJson, openWindow, setTimer: setTimeout, clearTimer: clearTimeout}),
         gebietFlow = createGebietFlow({
             openWindow,
-            showChildren: schritt => store.dispatch("Modules/P2d2Selector/weiter", schritt),
             zoomTo: gebiet => store.dispatch("Modules/P2d2Selector/zoomeAuf", gebiet),
             showChoice: args => showChoiceDialog({doc: document, ...args})
         }),
@@ -173,7 +172,7 @@ function register (map, layers) {
         if (!clicksAllowed()) {
             return;
         }
-        if (store.getters["Modules/P2d2Selector/pfad"]) {
+        if (store.getters["Modules/P2d2Selector/stufe"]) {
             try {
                 handleGebiet(event);
             }

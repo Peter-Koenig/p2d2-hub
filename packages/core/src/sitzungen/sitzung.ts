@@ -316,6 +316,7 @@ export async function standAlsGeojson(k: Kontext, s: Sitzung, nurEntwuerfe: bool
       geometry: f.geometrie,
       properties: Object.fromEntries(Object.entries(f.attribute).filter(([name]) => !f.gesperrt.includes(name))),
       seq: f.seq,
+      geaendert: f.geaendert,
       osmAbgeleitet: f.osmAbgeleitet,
     })),
   };

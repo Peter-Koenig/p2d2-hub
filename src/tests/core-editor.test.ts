@@ -39,6 +39,18 @@ describe("Arbeitsstand", () => {
     expect([s.kannVor, s.kannZurueck, s.wiederholen()]).toEqual([false, true, null]);
   });
 
+  it("zählt Rückgängiges nicht als geändert, sichert es aber", () => {
+    const s = stand("a", "b");
+    s.aendere("a", { geometry: punkt(7) });
+    expect(s.geaendert).toBe(1);
+    s.rueckgaengig();
+    expect([s.geaendert, s.offen]).toEqual([0, 1]);
+    s.wiederholen();
+    expect(s.geaendert).toBe(1);
+    // Fortgesetzte Sitzung: Der Server kennt den Vergleich
+    expect(new Arbeitsstand([{ ...feature("a", 2), geaendert: false }, { ...feature("b", 3), geaendert: true }], 3).geaendert).toBe(1);
+  });
+
   it("lässt ein während des Sicherns geändertes Feature offen", () => {
     const s = stand("a", "b");
     s.aendere("a", { geometry: punkt(7) });
@@ -70,12 +82,12 @@ describe("ohneRundung", () => {
 
 describe("Sicherung", () => {
   const bearbeitbar = ["bauart", "plaetze"];
-  const antwort = { gespeichert: 1, veraltet: [], letzteSeq: 1, ablauf: "2026-12-22T04:00:00Z" };
-  function aufbau(s: Arbeitsstand, client: Partial<Record<"sichere" | "herzschlag" | "sichereBeimVerlassen", unknown>>) {
+  const antwort = { gespeichert: 1, veraltet: [], letzteSeq: 1, ablauf: "2026-12-22T04:00:00Z", zustand: "active" };
+  function aufbau(s: Arbeitsstand, client: Partial<Record<"sichere" | "herzschlag" | "zustand" | "sichereBeimVerlassen", unknown>>) {
     const timer: { fn: () => void; ms: number }[] = [];
     const meldungen: Sicherungsstatus[] = [];
     const sicherung = new Sicherung({
-      client: { sichere: vi.fn(async () => antwort), herzschlag: vi.fn(async () => antwort), sichereBeimVerlassen: vi.fn(() => 0), ...client } as never,
+      client: { sichere: vi.fn(async () => antwort), herzschlag: vi.fn(async () => antwort), zustand: vi.fn(async () => antwort), sichereBeimVerlassen: vi.fn(() => 0), ...client } as never,
       stand: s, sitzung: 1, bearbeitbar, portion: 2, melde: (m) => meldungen.push(m),
       zeitgeber: { setTimeout: (fn, ms) => timer.push({ fn, ms }), clearTimeout: () => {} },
     });
@@ -94,6 +106,27 @@ describe("Sicherung", () => {
     expect(letzte()).toMatchObject({ art: "gesichert", offen: 0, ablauf: new Date(antwort.ablauf) });
     await sicherung.jetzt();
     expect(herzschlag).toHaveBeenCalledOnce();
+  });
+
+  it("verlängert ohne Eingaben nicht und bemerkt das Ende", async () => {
+    const herzschlag = vi.fn(async () => antwort);
+    let zustand = "active";
+    const { sicherung, timer, letzte } = aufbau(stand("a"), { herzschlag, zustand: async () => ({ ...antwort, zustand }) });
+    const lauf = async () => {
+      timer.at(-1)!.fn();
+      await new Promise((r) => setTimeout(r));
+    };
+    sicherung.starte();
+    await lauf();
+    expect(herzschlag).not.toHaveBeenCalled();
+    sicherung.eingabe();
+    await lauf();
+    expect(herzschlag).toHaveBeenCalledOnce();
+    await lauf();
+    expect(herzschlag).toHaveBeenCalledOnce();
+    zustand = "expired";
+    await lauf();
+    expect(letzte().art).toBe("beendet");
   });
 
   it("wartet nach Störungen länger und behält die Änderungen", async () => {

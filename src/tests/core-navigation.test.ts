@@ -3,7 +3,6 @@
 // Kernlogik der Kartennavigation. Die Eigenschaften entsprechen Zeilen aus v_gebiete (Stage fv).
 import { describe, expect, it } from "vitest";
 import {
-  aktuelleStufe,
   auswahlFuer,
   ebeneCql,
   ebenenHinweis,
@@ -15,14 +14,13 @@ import {
   klickfolge,
   layerFehlt,
   parseGebiet,
-  pfadAb,
-  pfadVor,
-  pfadZurueck,
   rolle,
   schritteHier,
   schrittText,
+  schrittZiel,
   stufenText,
 } from "../../packages/core/src/navigation";
+import type { Gebiet, Stufe } from "../../packages/core/src/navigation";
 
 type Klasse = Record<string, unknown>;
 const klasse = (feature_type: string, mehrzahl: string, anzahl: number, rest: Klasse = {}): Klasse => ({
@@ -144,7 +142,7 @@ describe("auswahlFuer", () => {
     ]);
     expect(auswahlFuer(nordfriedhof).map(schrittText)).toEqual([
       "Grabflure bearbeiten (87)",
-      "Gräber: weiter zu den Teilgebieten (8.740)",
+      "Gräber: Teilgebiet wählen (8.740)",
     ]);
   });
 
@@ -166,34 +164,34 @@ describe("auswahlFuer", () => {
   });
 });
 
-describe("Navigationspfad", () => {
-  const pfad = pfadVor(pfadAb(koeln), nordfriedhof, "grab");
+const ab = (gebiet: Gebiet, klasse: string | null = null): Stufe => ({ gebiet, klasse });
 
-  it("geht vor und zurück, ohne den alten Pfad zu ändern", () => {
-    const start = pfadAb(koeln);
-    expect(aktuelleStufe(pfadVor(start, nordfriedhof, "grab"))).toEqual({ gebiet: nordfriedhof, klasse: "grab" });
-    expect(start).toHaveLength(1);
-    expect(pfadZurueck(pfad, 0)).toEqual([{ gebiet: koeln, klasse: null }]);
-    expect(pfadZurueck(pfad, 5)).toBe(pfad);
-    expect(pfadZurueck(pfad, -1)).toBe(pfad);
+describe("schrittZiel", () => {
+  it("führt zur Arbeitseinheit oder zur Wahl des Teilgebiets", () => {
+    const [grabflure, graeber] = auswahlFuer(nordfriedhof);
+    expect(schrittZiel(nordfriedhof, grabflure)).toEqual({ url: "/editor/friedhoefe/grabflur/2", fenster: "editor-grabflur-2" });
+    expect(schrittZiel(nordfriedhof, graeber)).toEqual({ url: "/editor/friedhoefe/gebiet/9?klasse=grab", fenster: "editor-gebiet-friedhoefe-9" });
   });
+});
 
+describe("angezeigtes Gebiet", () => {
   it("nennt die Klasse nur, wenn das Gebiet mehrere hat", () => {
-    expect(pfad.map(stufenText)).toEqual(["Köln", "Nordfriedhof · Gräber"]);
+    expect(stufenText(ab(koeln))).toBe("Köln");
+    expect(stufenText(ab(nordfriedhof, "grab"))).toBe("Nordfriedhof · Gräber");
     expect(stufenText({ gebiet: flur, klasse: "grab" })).toBe("Nordfriedhof-006D");
   });
 
   it("bietet am angezeigten Gebiet nur dessen Arbeitseinheiten an", () => {
-    expect(schritteHier(pfad)).toEqual([]);
-    expect(schritteHier(pfadVor(pfadAb(koeln), mitRest, "grab")).map(schrittText)).toEqual([
+    expect(schritteHier(ab(nordfriedhof, "grab"))).toEqual([]);
+    expect(schritteHier(ab(mitRest, "grab")).map(schrittText)).toEqual([
       "Übrige Gräber bearbeiten (12)",
     ]);
   });
 });
 
 describe("Karte", () => {
-  const start = pfadAb(koeln);
-  const unten = pfadVor(start, nordfriedhof, "grab");
+  const start = ab(koeln);
+  const unten = ab(nordfriedhof, "grab");
 
   it("unterscheidet angezeigtes, belegtes und leeres Gebiet", () => {
     expect([koeln, nordfriedhof, leer].map((g) => rolle(start, g))).toEqual(["aktuell", "gebiet", "leer"]);
@@ -208,13 +206,13 @@ describe("Karte", () => {
   it("sagt, was gewählt werden kann", () => {
     expect(ebenenHinweis(start, [leer, nordfriedhof])).toBe("Friedhof in der Karte wählen");
     expect(ebenenHinweis(start, [leer])).toBe("Hier gibt es nichts zu bearbeiten.");
-    expect(ebenenHinweis(pfadVor(start, mitRest, "grab"), [leer])).toBe("");
+    expect(ebenenHinweis(ab(mitRest, "grab"), [leer])).toBe("");
   });
 });
 
 describe("klickfolge", () => {
-  const start = pfadAb(koeln);
-  const unten = pfadVor(start, nordfriedhof, "grab");
+  const start = ab(koeln);
+  const unten = ab(nordfriedhof, "grab");
 
   it("führt genau einen Schritt direkt aus und fragt bei mehreren", () => {
     expect(klickfolge(unten, flur)?.direkt).toMatchObject({ art: "bearbeiten", einheitId: 167 });
@@ -233,7 +231,7 @@ describe("klickfolge", () => {
   });
 
   it("bietet im leeren Gebiet die Restfläche des angezeigten an", () => {
-    const folge = klickfolge(pfadVor(start, mitRest, "grab"), leer);
+    const folge = klickfolge(ab(mitRest, "grab"), leer);
     expect(folge?.text).toBe("Hier gibt es nichts zu bearbeiten. Möglich ist in Südfriedhof:");
     expect(folge?.schritte.map(schrittText)).toEqual(["Übrige Gräber bearbeiten (12)"]);
     expect(folge?.direkt).toBeNull();
@@ -241,7 +239,7 @@ describe("klickfolge", () => {
 
   it("reagiert auf der Fläche des angezeigten Gebiets nur bei eigenen Arbeitseinheiten", () => {
     expect(klickfolge(start, koeln)).toBeNull();
-    expect(klickfolge(pfadVor(start, mitRest, "grab"), mitRest)).toMatchObject({
+    expect(klickfolge(ab(mitRest, "grab"), mitRest)).toMatchObject({
       direkt: null,
       text: "Was möchten Sie tun?",
     });
@@ -249,17 +247,17 @@ describe("klickfolge", () => {
 });
 
 describe("gebietAmZeiger", () => {
-  const pfad = pfadAb(koeln);
+  const stufe = ab(koeln);
   const flaeche = (gebietId: number, groesse: number) => ({ gebietId, groesse });
 
   it("nimmt die kleinste Fläche, nicht die Beschriftung eines Nachbarn", () => {
-    expect(gebietAmZeiger(pfad, [flaeche(512, 100), flaeche(9, 10), flaeche(20, 4)], [533])).toBe(20);
+    expect(gebietAmZeiger(stufe, [flaeche(512, 100), flaeche(9, 10), flaeche(20, 4)], [533])).toBe(20);
   });
 
   it("nimmt die Beschriftung vor dem angezeigten Gebiet", () => {
-    expect(gebietAmZeiger(pfad, [flaeche(512, 100)], [512, 9])).toBe(9);
-    expect(gebietAmZeiger(pfad, [flaeche(512, 100)], [])).toBe(512);
-    expect(gebietAmZeiger(pfad, [], [])).toBeNull();
+    expect(gebietAmZeiger(stufe, [flaeche(512, 100)], [512, 9])).toBe(9);
+    expect(gebietAmZeiger(stufe, [flaeche(512, 100)], [])).toBe(512);
+    expect(gebietAmZeiger(stufe, [], [])).toBeNull();
   });
 });
 

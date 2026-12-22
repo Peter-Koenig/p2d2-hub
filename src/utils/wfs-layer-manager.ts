@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: WFS-Layer-Manager: dynamische Layer aus GeoServer für Hauptkarte
 //
-// Zeigt zur Auswahl aus Kommune und Kategorie die Gebiete des Layers `gebiete`,
-// Ebene für Ebene (Logik in @p2d2/core/navigation). Themen ohne Einträge dort
-// zeigen wie bisher die Container aus `geo-containers`. Gelesen wird anonym.
+// Zeigt zur Auswahl aus Kommune und Kategorie die oberste Gliederung aus dem
+// Layer `gebiete`, z. B. die Friedhöfe (Logik in @p2d2/core/navigation). Tiefere
+// Teilgebiete wählt man im Editor. Themen ohne Einträge dort zeigen wie bisher
+// die Container aus `geo-containers`. Gelesen wird anonym.
 
 import { Map as OLMap } from "ol";
 import type Feature from "ol/Feature";
@@ -20,7 +21,6 @@ import GeoJSON from "ol/format/GeoJSON";
 import { getOsmAdminLevel } from "@p2d2/core";
 import {
   EINSTIEG_FELDER,
-  aktuelleStufe,
   ebeneCql,
   ebenenHinweis,
   einstiegCql,
@@ -28,12 +28,9 @@ import {
   kartenText,
   layerFehlt,
   parseGebiet,
-  pfadAb,
-  pfadVor,
-  pfadZurueck,
   rolle,
 } from "@p2d2/core/navigation";
-import type { Gebiet, Navigationspfad } from "@p2d2/core/navigation";
+import type { Gebiet, Stufe } from "@p2d2/core/navigation";
 import { wfsAuthClient } from "./wfs-auth";
 import { dispatchCrossWindowEvent } from "./cross-window-events";
 import { P2D2EventType } from "./events";
@@ -41,11 +38,11 @@ import { mapState } from "./map-state";
 import { FLAECHE, gebietStil } from "./gebiet-stil";
 import type { KommuneData } from "./kommune-utils";
 
-/** Was die Karte zeigt; Grundlage für Krümelpfad und Klicks. */
+/** Was die Karte zeigt; Grundlage für die Leiste darüber und für Klicks. */
 export interface Kartenansicht {
   status: "leer" | "laden" | "bereit" | "fehler";
   /** null ohne Auswahl und bei Themen ohne Gebiete. */
-  pfad: Navigationspfad | null;
+  stufe: Stufe | null;
   hinweis: string;
 }
 
@@ -55,8 +52,8 @@ type FeatureCollection = { features: { properties: unknown }[] };
 const GEBIETE_LAYER = "gebiete";
 /** Feature-Eigenschaft mit dem geprüften Gebiet. */
 const GEBIET = "gebiet";
-const LEER: Kartenansicht = { status: "leer", pfad: null, hinweis: "" };
-/** Rand um das angezeigte Gebiet: oben Krümelpfad (schmal tiefer, siehe feature-popup.css), unten Schaltflächen. */
+const LEER: Kartenansicht = { status: "leer", stufe: null, hinweis: "" };
+/** Rand um das angezeigte Gebiet: oben die Leiste (schmal tiefer, siehe feature-popup.css), unten Schaltflächen. */
 const rand = (breite: number) => [breite < 640 ? 124 : 64, 24, 84, 24];
 
 /** Gebiet eines Features; null bei Features aus geo-containers. */
@@ -110,8 +107,8 @@ export class WFSLayerManager {
 
   /** Feature des Gebiets am Zeiger; null ohne Gebiete oder Treffer. */
   gebietBei(coordinate: Coordinate, pixel: Pixel): FeatureLike | null {
-    const { pfad } = this.ansicht;
-    if (!pfad) return null;
+    const { stufe } = this.ansicht;
+    if (!stufe) return null;
     const flaechen = this.source.getFeaturesAtCoordinate(coordinate);
     const abstand = (f: FeatureLike) => {
       const g = f.getGeometry();
@@ -121,7 +118,7 @@ export class WFSLayerManager {
       .getFeaturesAtPixel(pixel, { hitTolerance: 4 })
       .sort((a, b) => abstand(a) - abstand(b));
     const id = gebietAmZeiger(
-      pfad,
+      stufe,
       flaechen.flatMap((f) => {
         const gebietId = gebietVon(f)?.gebietId;
         const extent = f.getGeometry()?.getExtent();
@@ -130,30 +127,6 @@ export class WFSLayerManager {
       beschriftet.flatMap((f) => gebietVon(f)?.gebietId ?? []),
     );
     return [...flaechen, ...beschriftet].find((f) => gebietVon(f)?.gebietId === id) ?? null;
-  }
-
-  /** Zeigt die Kinder eines Gebiets; ab dort zählt nur noch `klasse`. */
-  weiter(gebiet: Gebiet, klasse: string): Promise<void> {
-    return this.wechsle((pfad) => pfadVor(pfad, gebiet, klasse));
-  }
-
-  /** Geht im Krümelpfad zur Stufe `index` zurück. */
-  zurueck(index: number): Promise<void> {
-    return this.wechsle((pfad) => pfadZurueck(pfad, index));
-  }
-
-  private async wechsle(ziel: (pfad: Navigationspfad) => Navigationspfad): Promise<void> {
-    const { pfad } = this.ansicht;
-    if (!pfad) return;
-    const signal = this.neueAbfrage();
-    this.melde({ ...this.ansicht, status: "laden" });
-    try {
-      await this.zeigeEbene(ziel(pfad), signal);
-    } catch (error) {
-      if (signal.aborted) return;
-      console.error("[WFS] Ebene nicht ladbar:", error);
-      this.melde({ status: "fehler", pfad, hinweis: "Laden fehlgeschlagen. Bitte erneut wählen." });
-    }
   }
 
   private uebernehmeAuswahl(kommune: KommuneData | null, thema: string | null): void {
@@ -185,12 +158,12 @@ export class WFSLayerManager {
 
     this.daten = null;
     this.zeichne();
-    this.melde({ status: "laden", pfad: null, hinweis: "Gebiete werden geladen …" });
+    this.melde({ status: "laden", stufe: null, hinweis: "Gebiete werden geladen …" });
     dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_START, ereignis());
     try {
       const einstieg = await this.ladeEinstieg(thema, kommune.wpName, signal);
       if (einstieg) {
-        await this.zeigeEbene(pfadAb(einstieg), signal);
+        await this.zeigeEbene({ gebiet: einstieg, klasse: null }, signal);
       } else {
         await this.zeigeContainer(kommune, thema, signal);
       }
@@ -204,7 +177,7 @@ export class WFSLayerManager {
       if (signal.aborted) return;
       console.error("[WFS] Auswahl nicht ladbar:", error);
       this.signatur = "";
-      this.melde({ status: "fehler", pfad: null, hinweis: "Laden fehlgeschlagen. Bitte erneut auswählen." });
+      this.melde({ status: "fehler", stufe: null, hinweis: "Laden fehlgeschlagen. Bitte erneut auswählen." });
       dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_ERROR, {
         ...ereignis(),
         error: error instanceof Error ? error.message : String(error),
@@ -228,8 +201,8 @@ export class WFSLayerManager {
     return features.length > 0 ? parseGebiet(features[0].properties) : null;
   }
 
-  private async zeigeEbene(pfad: Navigationspfad, signal: AbortSignal): Promise<void> {
-    const { gebiet } = aktuelleStufe(pfad);
+  private async zeigeEbene(stufe: Stufe, signal: AbortSignal): Promise<void> {
+    const { gebiet } = stufe;
     const daten = await this.lies(
       await this.frage(
         GEBIETE_LAYER,
@@ -243,9 +216,9 @@ export class WFSLayerManager {
       .filter((g) => g.gebietId !== gebiet.gebietId);
 
     this.daten = daten;
-    this.zeichne(pfad);
+    this.zeichne(stufe);
     this.zoomeAuf(gebiet);
-    this.melde({ status: "bereit", pfad, hinweis: ebenenHinweis(pfad, kinder) });
+    this.melde({ status: "bereit", stufe, hinweis: ebenenHinweis(stufe, kinder) });
   }
 
   /** Bisherige Anzeige: Container einer festen Ebene. */
@@ -271,7 +244,7 @@ export class WFSLayerManager {
     this.zeichne();
     this.melde({
       status: "bereit",
-      pfad: null,
+      stufe: null,
       hinweis: this.daten.features.length > 0 ? "" : "Für diese Auswahl gibt es noch keine Gebiete.",
     });
   }
@@ -305,18 +278,18 @@ export class WFSLayerManager {
   }
 
   /** Zeichnet `daten` in der aktuellen Kartenprojektion. */
-  private zeichne(pfad: Navigationspfad | null = this.ansicht.pfad): void {
+  private zeichne(stufe: Stufe | null = this.ansicht.stufe): void {
     this.projektion = this.kartenprojektion();
     this.source.clear();
     if (!this.daten) return;
     const features = this.format.readFeatures(this.daten, {
       featureProjection: this.projektion,
     }) as Feature[];
-    if (pfad) {
+    if (stufe) {
       for (const feature of features) {
         const gebiet = parseGebiet(feature.getProperties());
         feature.set(GEBIET, gebiet, true);
-        feature.setStyle(gebietStil(rolle(pfad, gebiet), kartenText(pfad, gebiet)));
+        feature.setStyle(gebietStil(rolle(stufe, gebiet), kartenText(stufe, gebiet)));
       }
     }
     this.source.addFeatures(features);

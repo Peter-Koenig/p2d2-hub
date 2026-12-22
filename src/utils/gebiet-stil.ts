@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: Darstellung der Gebiete in der Hauptkarte
+// p2d2: Darstellung der Gebiete in der Hauptkarte und bei der Wahl im Editor
 //
 // Dieselben Farben stehen im Masterportal unter p2d2_friedhof in
 // supplement/masterportal/portal/resources/style_v3.json.
@@ -25,10 +25,15 @@ const FLAECHEN: Record<Rolle, { stroke: Stroke; fill: Fill }> = {
   },
 };
 
+const BETONT = {
+  stroke: new Stroke({ color: "#9A3412", width: 4 }),
+  fill: new Fill({ color: "rgba(255, 105, 0, 0.3)" }),
+};
+
 /** Stil eines Gebiets; das angezeigte Gebiet liegt unter seinen Kindern und bleibt ohne Text. */
-export function gebietStil(rolle: Rolle, text: string): Style {
+export function gebietStil(rolle: Rolle, text: string, betont = false): Style {
   return new Style({
-    ...FLAECHEN[rolle],
+    ...(betont ? BETONT : FLAECHEN[rolle]),
     zIndex: { aktuell: 0, leer: 1, gebiet: 2 }[rolle],
     text:
       rolle === "aktuell"

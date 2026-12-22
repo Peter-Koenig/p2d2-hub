@@ -2,19 +2,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Klick auf die Hauptkarte: Gebiete, Auswahldialog, Editor-Fenster
 //
-// Ein Klick auf ein Gebiet führt zur nächsten Ebene oder in den Editor; bei
-// mehreren Möglichkeiten fragt ein Dialog (Logik in @p2d2/core/navigation).
+// Ein Klick auf ein Gebiet zoomt darauf und öffnet das Editor-Fenster, dort wird
+// bei Bedarf das Teilgebiet gewählt. Bei mehreren Möglichkeiten fragt ein Dialog
+// (Logik in @p2d2/core/navigation).
 // Container aus `geo-containers` (Themen ohne Gebiete) zeigen nur ihre Angaben.
 // Inhalte des Dialogs entstehen nur über textContent.
 
 import type { Map as OLMap, MapBrowserEvent } from "ol";
 import type { FeatureLike } from "ol/Feature";
-import {
-  editorAdresse,
-  editorFenster,
-  klickfolge,
-  schrittText,
-} from "@p2d2/core/navigation";
+import { klickfolge, schrittText, schrittZiel } from "@p2d2/core/navigation";
 import type { Gebiet, Klickfolge, Schritt } from "@p2d2/core/navigation";
 import { registerEditorWindow } from "./cross-window-events";
 import { FENSTER } from "./fenster";
@@ -84,7 +80,7 @@ export class FeaturePopupHandler {
 
   /** Gebiet oder Container am Zeiger. */
   private treffer(event: MapBrowserEvent): FeatureLike | null {
-    if (this.manager.getAnsicht().pfad) {
+    if (this.manager.getAnsicht().stufe) {
       return this.manager.gebietBei(event.coordinate, event.pixel);
     }
     return (
@@ -97,8 +93,8 @@ export class FeaturePopupHandler {
   // --- Gebiete ---
 
   private klickAufGebiet(gebiet: Gebiet): void {
-    const { pfad } = this.manager.getAnsicht();
-    const folge = pfad && klickfolge(pfad, gebiet);
+    const { stufe } = this.manager.getAnsicht();
+    const folge = stufe && klickfolge(stufe, gebiet);
     if (folge?.direkt) {
       this.fuehreAus(gebiet, folge.direkt);
     } else if (folge) {
@@ -106,14 +102,11 @@ export class FeaturePopupHandler {
     }
   }
 
-  /** Führt einen Schritt aus: nächste Ebene oder Editor. */
+  /** Öffnet den Editor zu einem Schritt und zoomt auf das Gebiet. */
   public fuehreAus(gebiet: Gebiet, schritt: Schritt): void {
-    if (schritt.art === "weiter") {
-      void this.manager.weiter(gebiet, schritt.featureType);
-      return;
-    }
+    const { url, fenster } = schrittZiel(gebiet, schritt);
     // Zuerst das Fenster: Nur als direkte Folge des Klicks lässt der Browser es zu
-    this.oeffneEditor(editorAdresse(gebiet.thema, schritt), editorFenster(schritt));
+    this.oeffneEditor(url, fenster);
     this.manager.zoomeAuf(gebiet);
   }
 

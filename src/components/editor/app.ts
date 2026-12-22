@@ -17,6 +17,7 @@ import {
   type Stand,
 } from "@p2d2/core/editor";
 import { registerUtm } from "@/utils/crs";
+import { verlasse } from "@/utils/fenster";
 import { element, frage, hole } from "./dom";
 import { Formular } from "./formular";
 import { hintergrundWahl } from "./hintergrund";
@@ -31,10 +32,16 @@ export interface EditorDaten {
   ausdehnung: [number, number, number, number];
   /** Offene Mängel der letzten Prüfung */
   maengel: QsMangel[];
+  /** Seite, auf der das Teilgebiet gewählt wurde; dorthin geht es nach dem Ende zurück. */
+  auswahl: string | null;
 }
 
+/** So lange steht das Ergebnis da, bevor sich der Editor schließt. */
+const ERGEBNIS_MS = 2000;
 /** Mehr Einträge zeigt die Objektliste nicht; dafür gibt es die Suche. */
 const MAX_LISTE = 200;
+/** Woran sich zeigt, dass noch jemand am Editor sitzt */
+const EINGABEN = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
 const vergleiche = new Intl.Collator("de", { numeric: true }).compare;
 
 const uhrzeit = (d: Date) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -63,6 +70,7 @@ export class EditorApp {
       ziel: hole("ed-karte"),
       ...d,
       titel: (id) => this.#titel(id),
+      istGeaendert: (f) => this.#stand?.istGeaendert(f) ?? false,
       sortiere: (ids) => ids.sort((a, b) => vergleiche(this.#titel(a), this.#titel(b)) || vergleiche(a, b)),
       beiAenderung: (g) => this.#geometrieGeaendert(g),
       beiAuswahl: (ids) => {
@@ -169,6 +177,9 @@ export class EditorApp {
     this.karte.lade(stand.alle());
     this.karte.sperre(false);
     this.#sicherung.starte(new Date(sitzung.ablauf));
+    // Verwaltungen geben selbst frei, alle anderen bitten um die erste Prüfung
+    hole("ed-freigeben").textContent = sitzung.modus === "geschuetzt" ? "Alles fertig, freigeben" : "Alles fertig, bitte QS-1";
+    for (const art of EINGABEN) addEventListener(art, this.#beiEingabe, { passive: true });
     if (!this.#journal.dauerhaft) this.#hinweis("Dieser Browser speichert nichts dauerhaft. Bitte sichern Sie vor dem Schließen.");
     addEventListener("pagehide", this.#beimVerlassen);
     document.addEventListener("visibilitychange", this.#beiSichtwechsel);
@@ -251,10 +262,10 @@ export class EditorApp {
       dialog.close();
       await this.#beende(
         r.versionNr === null
-          ? "Es gab keine Änderungen. Die Sitzung ist beendet, es entstand keine neue Version."
+          ? "Es gab keine Änderungen, deshalb entstand keine neue Version."
           : freigeben
-            ? `Version ${r.versionNr} ist gespeichert und geht in die Prüfung.`
-            : `Version ${r.versionNr} ist gespeichert, aber noch nicht zur Veröffentlichung freigegeben.`,
+            ? `Version ${r.versionNr} ist gespeichert und ${this.#sitzung!.modus === "geschuetzt" ? "freigegeben" : "geht in die Prüfung"}.`
+            : `Version ${r.versionNr} ist gespeichert.`,
       );
       return true;
     } catch (e) {
@@ -296,19 +307,21 @@ export class EditorApp {
     try {
       this.#sicherung!.halteAn();
       await this.#client.brichAb(this.#sitzung.sessionId, true);
-      await this.#beende("Die Sitzung ist beendet, es wurde nichts geändert.");
+      await this.#beende();
     } catch (e) {
       this.#sicherung!.starte(this.#status?.ablauf);
       this.#hinweis(await this.#fehlertext(e));
     }
   }
 
-  async #beende(text: string): Promise<void> {
+  /** Schließt den Editor von selbst; ein Ergebnis bleibt vorher kurz stehen. */
+  async #beende(ergebnis?: string): Promise<void> {
     this.#sicherung?.halteAn();
     await this.#journal.loesche(this.#sitzung!.sessionId).catch(() => {});
     this.#raeumeAuf();
-    hole("ed-ende-text").textContent = text;
-    hole<HTMLDialogElement>("ed-ende").showModal();
+    if (ergebnis) this.#hinweis(ergebnis);
+    const { auswahl } = this.#d;
+    setTimeout(() => (auswahl ? location.assign(auswahl) : verlasse("/")), ergebnis ? ERGEBNIS_MS : 0);
   }
 
   /** Abgelaufen oder anderswo beendet. Das Journal bleibt, bis es altert. */
@@ -318,7 +331,7 @@ export class EditorApp {
     this.#raeumeAuf();
     for (const d of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) d.close();
     hole("ed-ende-text").textContent =
-      "Die Sitzung ist abgelaufen oder wurde beendet. Gesicherte Änderungen bleiben als Version ohne Freigabe erhalten." +
+      "Es gab längere Zeit keine Eingaben, oder die Sitzung wurde anderswo beendet. Gesicherte Änderungen bleiben als Version ohne Freigabe erhalten." +
       (offen > 0 ? ` ${offen} zuletzt geänderte Objekte waren noch nicht gesichert.` : "");
     hole<HTMLDialogElement>("ed-ende").showModal();
   }
@@ -329,10 +342,12 @@ export class EditorApp {
     this.#gibTabFrei();
     removeEventListener("pagehide", this.#beimVerlassen);
     document.removeEventListener("visibilitychange", this.#beiSichtwechsel);
+    for (const art of EINGABEN) removeEventListener(art, this.#beiEingabe);
     delete hole("ed-arbeitsbereich").dataset.offen;
   }
 
   readonly #beimVerlassen = () => this.#sicherung?.beimVerlassen();
+  readonly #beiEingabe = () => this.#sicherung?.eingabe();
   readonly #beiSichtwechsel = () => {
     if (document.visibilityState === "hidden") this.#sicherung?.beimVerlassen();
     // Zeitgeber ruhen in verborgenen Tabs: Ablauf und Zustand sofort prüfen
@@ -358,10 +373,7 @@ export class EditorApp {
     klick("ed-zurueck", () => this.#schritt("rueckgaengig"));
     klick("ed-vor", () => this.#schritt("wiederholen"));
     klick("ed-punkt-loeschen", () => this.#loeschePunkt());
-    klick("ed-naechstes", () => {
-      const id = this.karte.naechstesImStapel(this.#auswahl.at(-1) ?? null);
-      if (id) this.karte.waehle([id]);
-    });
+    klick("ed-naechstes", () => this.karte.holeVomStapel(this.#auswahl.at(-1) ?? null));
     klick("ed-alles", () => this.karte.zeigeAlles());
     klick("ed-sichern", () => void this.#sicherung?.jetzt().catch(() => {}));
     klick("ed-abschliessen", () => void this.#fertig());
@@ -422,7 +434,7 @@ export class EditorApp {
       .sort((a, b) => vergleiche(this.#titel(a.id), this.#titel(b.id)));
     hole("ed-liste").replaceChildren(
       ...treffer.slice(0, MAX_LISTE).map((f) => {
-        const zusatz = [this.karte.imStapel(f.id) > 1 ? "im Stapel" : "", f.seq !== null ? "geändert" : "", this.#maengel(f.id).length > 0 ? "Mangel" : ""].filter(Boolean).join(", ");
+        const zusatz = [this.karte.imStapel(f.id) > 1 ? "im Stapel" : "", this.#stand!.istGeaendert(f) ? "geändert" : "", this.#maengel(f.id).length > 0 ? "Mangel" : ""].filter(Boolean).join(", ");
         const knopf = element("button", { type: "button", "aria-pressed": String(this.#auswahl.includes(f.id)) }, `${this.#titel(f.id) || "ohne Nummer"}${zusatz ? ` (${zusatz})` : ""}`);
         knopf.addEventListener("click", () => this.karte.waehle([f.id], this.karte.imStapel(f.id) === 1));
         const zeile = element("li");
@@ -481,7 +493,7 @@ export class EditorApp {
     const status = hole("ed-status");
     status.dataset.art = s?.abgelehnt.size ? "gestoert" : (s?.art ?? "");
     if (status.textContent !== text) status.textContent = text;
-    hole("ed-ablauf").textContent = s?.ablauf && this.#sitzung ? `Sitzung bis ${uhrzeit(s.ablauf)} Uhr, verlängert sich beim Sichern` : "";
+    hole("ed-ablauf").textContent = s?.ablauf && this.#sitzung ? `Sitzung bis ${uhrzeit(s.ablauf)} Uhr, verlängert sich, solange Sie arbeiten` : "";
     hole<HTMLButtonElement>("ed-sichern").disabled = !this.#sitzung || s?.art === "sichert";
   }
 

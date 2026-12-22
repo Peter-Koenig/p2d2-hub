@@ -55,14 +55,11 @@ export type Schritt =
     }
   | { art: "weiter"; featureType: string; bezeichnung: string; anzahl: number };
 
-/** Stufe im Navigationspfad: Gebiet und die Klasse, die ab hier zählt (null = alle). */
-export interface Pfadstufe {
+/** Angezeigtes Gebiet und die Klasse, die dort zählt (null = alle). */
+export interface Stufe {
   gebiet: Gebiet;
   klasse: string | null;
 }
-
-/** Weg von der Kommune bis zum angezeigten Gebiet, nie leer. */
-export type Navigationspfad = readonly Pfadstufe[];
 
 /** Darstellung eines Gebiets in der Karte. */
 export type Rolle = "aktuell" | "gebiet" | "leer";
@@ -239,7 +236,7 @@ export function auswahlFuer(gebiet: Gebiet, klasse: string | null = null): Schri
 export function schrittText(schritt: Schritt): string {
   const anzahl = ZAHL.format(schritt.anzahl);
   return schritt.art === "weiter"
-    ? `${schritt.bezeichnung}: weiter zu den Teilgebieten (${anzahl})`
+    ? `${schritt.bezeichnung}: Teilgebiet wählen (${anzahl})`
     : `${schritt.bezeichnung} bearbeiten (${anzahl})`;
 }
 
@@ -257,33 +254,28 @@ export function editorFenster(einheit: { featureType: string; einheitId: number 
   return `editor-${encodeURIComponent(einheit.featureType)}-${einheit.einheitId}`;
 }
 
-// --- Navigationspfad -------------------------------------------------------
-
-/** Pfad am Einstieg: die Kommune, alle Klassen zählen. */
-export function pfadAb(kommune: Gebiet): Navigationspfad {
-  return [{ gebiet: kommune, klasse: null }];
+/** Adresse der Seite, auf der ein Teilgebiet gewählt wird. */
+export function gebietAdresse(thema: string, gebietId: number, klasse: string): string {
+  return `/editor/${encodeURIComponent(thema)}/gebiet/${gebietId}?klasse=${encodeURIComponent(klasse)}`;
 }
 
-/** Eine Ebene tiefer; ab dort zählt nur noch `klasse`. */
-export function pfadVor(pfad: Navigationspfad, gebiet: Gebiet, klasse: string): Navigationspfad {
-  return [...pfad, { gebiet, klasse }];
+/** Adresse und Fenstername zu einem Schritt: Wahl des Teilgebiets oder Editor. */
+export function schrittZiel(gebiet: Gebiet, schritt: Schritt): { url: string; fenster: string } {
+  return schritt.art === "weiter"
+    ? {
+        url: gebietAdresse(gebiet.thema, gebiet.gebietId, schritt.featureType),
+        fenster: `editor-gebiet-${encodeURIComponent(gebiet.thema)}-${gebiet.gebietId}`,
+      }
+    : { url: editorAdresse(gebiet.thema, schritt), fenster: editorFenster(schritt) };
 }
 
-/** Zurück zur Stufe `index`; eine Stufe außerhalb lässt den Pfad unverändert. */
-export function pfadZurueck(pfad: Navigationspfad, index: number): Navigationspfad {
-  return index >= 0 && index < pfad.length ? pfad.slice(0, index + 1) : pfad;
-}
-
-/** Angezeigte Stufe. */
-export function aktuelleStufe(pfad: Navigationspfad): Pfadstufe {
-  return pfad[pfad.length - 1];
-}
+// --- Angezeigtes Gebiet ------------------------------------------------------
 
 /**
- * Beschriftung einer Stufe im Krümelpfad. Die Klasse steht nur dabei, wenn das
+ * Überschrift des angezeigten Gebiets. Die Klasse steht nur dabei, wenn das
  * Gebiet mehrere hat, z. B. „Nordfriedhof · Gräber“.
  */
-export function stufenText({ gebiet, klasse }: Pfadstufe): string {
+export function stufenText({ gebiet, klasse }: Stufe): string {
   const k = gebiet.klassen.find((eintrag) => eintrag.featureType === klasse);
   return k && gebiet.klassen.length > 1
     ? `${gebiet.bezeichnung} · ${k.mehrzahl}`
@@ -291,16 +283,14 @@ export function stufenText({ gebiet, klasse }: Pfadstufe): string {
 }
 
 /** Arbeitseinheiten des angezeigten Gebiets selbst, ohne den Weg nach unten. */
-export function schritteHier(pfad: Navigationspfad): Schritt[] {
-  const { gebiet, klasse } = aktuelleStufe(pfad);
+export function schritteHier({ gebiet, klasse }: Stufe): Schritt[] {
   return auswahlFuer(gebiet, klasse).filter((s) => s.art === "bearbeiten");
 }
 
 // --- Karte -----------------------------------------------------------------
 
 /** Rolle eines Gebiets in der angezeigten Ebene. */
-export function rolle(pfad: Navigationspfad, gebiet: Gebiet): Rolle {
-  const stufe = aktuelleStufe(pfad);
+export function rolle(stufe: Stufe, gebiet: Gebiet): Rolle {
   if (gebiet.gebietId === stufe.gebiet.gebietId) {
     return "aktuell";
   }
@@ -311,8 +301,8 @@ export function rolle(pfad: Navigationspfad, gebiet: Gebiet): Rolle {
  * Beschriftung eines Gebiets in der Karte: Name und Anzahl. Zählen mehrere
  * Klassen, steht jede in einer eigenen Zeile.
  */
-export function kartenText(pfad: Navigationspfad, gebiet: Gebiet): string {
-  const klassen = gezaehlt(gebiet, aktuelleStufe(pfad).klasse).filter((k) => k.anzahl > 0);
+export function kartenText({ klasse }: Stufe, gebiet: Gebiet): string {
+  const klassen = gezaehlt(gebiet, klasse).filter((k) => k.anzahl > 0);
   const zeilen =
     klassen.length === 1
       ? [ZAHL.format(klassen[0].anzahl)]
@@ -320,13 +310,12 @@ export function kartenText(pfad: Navigationspfad, gebiet: Gebiet): string {
   return [gebiet.bezeichnung, ...zeilen].join("\n");
 }
 
-/** Hinweis neben dem Krümelpfad: was in der Karte gewählt werden kann. */
-export function ebenenHinweis(pfad: Navigationspfad, kinder: readonly Gebiet[]): string {
-  const { klasse } = aktuelleStufe(pfad);
-  if (kinder.some((g) => auswahlFuer(g, klasse).length > 0)) {
+/** Hinweis neben der Überschrift: was in der Karte gewählt werden kann. */
+export function ebenenHinweis(stufe: Stufe, kinder: readonly Gebiet[]): string {
+  if (kinder.some((g) => auswahlFuer(g, stufe.klasse).length > 0)) {
     return `${kinder[0].ebene} in der Karte wählen`;
   }
-  return schritteHier(pfad).length > 0 ? "" : LEER;
+  return schritteHier(stufe).length > 0 ? "" : LEER;
 }
 
 /**
@@ -337,11 +326,11 @@ export function ebenenHinweis(pfad: Navigationspfad, kinder: readonly Gebiet[]):
  * @param beschriftungen aufsteigend nach dem Abstand der Fläche zum Zeiger
  */
 export function gebietAmZeiger(
-  pfad: Navigationspfad,
+  stufe: Stufe,
   flaechen: readonly { gebietId: number; groesse: number }[],
   beschriftungen: readonly number[],
 ): number | null {
-  const angezeigt = aktuelleStufe(pfad).gebiet.gebietId;
+  const angezeigt = stufe.gebiet.gebietId;
   const ids = [...flaechen]
     .sort((a, b) => a.groesse - b.groesse)
     .map((f) => f.gebietId)
@@ -355,9 +344,8 @@ export function gebietAmZeiger(
  * nach, solange es Gebiete darunter gibt, und bleibt ohne Arbeitseinheit ohne
  * Folge (null).
  */
-export function klickfolge(pfad: Navigationspfad, gebiet: Gebiet): Klickfolge | null {
-  const stufe = aktuelleStufe(pfad);
-  const hier = schritteHier(pfad);
+export function klickfolge(stufe: Stufe, gebiet: Gebiet): Klickfolge | null {
+  const hier = schritteHier(stufe);
   if (gebiet.gebietId === stufe.gebiet.gebietId) {
     if (hier.length === 0) {
       return null;

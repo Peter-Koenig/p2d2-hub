@@ -30,8 +30,8 @@ const start = (await getKommuneBySlug(DEFAULT_KOMMUNE_SLUG))?.map;
         >
             <!-- OpenLayers Karte wird hier geladen -->
 
-            <!-- Krümelpfad der Gebiete (src/utils/gebiet-pfad.ts) -->
-            <div id="gebiet-pfad" class="gebiet-pfad" hidden></div>
+            <!-- Kommune und Hinweis (src/utils/gebiet-leiste.ts) -->
+            <div id="gebiet-leiste" class="gebiet-leiste" hidden></div>
 
             <!-- Switch-Buttons als Overlay ÜBER der Karte -->
             <div
@@ -137,7 +137,7 @@ const start = (await getKommuneBySlug(DEFAULT_KOMMUNE_SLUG))?.map;
     import { mapState } from "../utils/map-state";
     import WFSLayerManager from "../utils/wfs-layer-manager";
     import FeaturePopupHandler from "../utils/feature-popup-handler";
-    import { verbindeGebietPfad } from "../utils/gebiet-pfad";
+    import { verbindeGebietLeiste } from "../utils/gebiet-leiste";
     import {
         P2D2EventType,
         addP2D2EventListener,
@@ -241,13 +241,13 @@ const start = (await getKommuneBySlug(DEFAULT_KOMMUNE_SLUG))?.map;
         }, 50);
     });
 
-    // Gebiete zur Auswahl, Klicks und Krümelpfad
+    // Gebiete zur Auswahl, Klicks und Leiste
     const wfsManager = new WFSLayerManager(map);
     const popupHandler = new FeaturePopupHandler(map, wfsManager);
     popupHandler.initializeClickHandler();
-    const gebietPfad = document.getElementById("gebiet-pfad");
-    if (gebietPfad) {
-        verbindeGebietPfad(gebietPfad, wfsManager, (gebiet, schritt) =>
+    const gebietLeiste = document.getElementById("gebiet-leiste");
+    if (gebietLeiste) {
+        verbindeGebietLeiste(gebietLeiste, wfsManager, (gebiet, schritt) =>
             popupHandler.fuehreAus(gebiet, schritt),
         );
     }
