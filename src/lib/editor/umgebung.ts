@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Stage, Datenbank und GeoServer-Ziel der Sitzungs-API
+//
+// Die Stage kommt nur aus der Umgebung. Aus dem Hostnamen abgeleitet wäre
+// localhost die Stage de1, und ein Testaufruf schriebe in fremde Daten.
+import { P2D2_STAGE } from "astro:env/server";
+import { deriveWorkspaceEndpoint, geoPrefixFuerStage } from "@p2d2/core";
+import { ApiFehler, type Kontext } from "@p2d2/core/sitzungen";
+import { getDb } from "../db";
+
+export function leseKontext(): Kontext {
+  const stage = P2D2_STAGE ?? "";
+  if (!/^[a-z][a-z0-9]{1,20}$/.test(stage)) {
+    throw new ApiFehler(503, "NICHT_EINGERICHTET", "Die Bearbeitung ist hier nicht eingerichtet.", {}, "P2D2_STAGE fehlt oder ist ungültig");
+  }
+  const wert = (name: string, allgemein: string) => process.env[`${name}_${stage.toUpperCase()}`] || process.env[allgemein] || "";
+  const workspace = geoPrefixFuerStage(stage);
+  const wfst = {
+    workspace,
+    endpoint: deriveWorkspaceEndpoint(wert("WFST_ENDPOINT", "WFST_ENDPOINT"), workspace),
+    username: wert("WFST_USER", "WFST_USERNAME"),
+    password: wert("WFST_PW", "WFST_PASSWORD"),
+  };
+  if (!wfst.endpoint || !wfst.username || !wfst.password) {
+    throw new ApiFehler(503, "NICHT_EINGERICHTET", "Die Bearbeitung ist hier nicht eingerichtet.", {}, `WFS-T-Konfiguration der Stage ${stage} fehlt`);
+  }
+  return { db: getDb(), schema: `p2d2_${stage}`, wfst };
+}
