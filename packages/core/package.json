@@ -68,6 +68,10 @@
       "types": "./dist/klassen/index.d.ts",
       "import": "./dist/klassen/index.js"
     },
+    "./import": {
+      "types": "./dist/import/index.d.ts",
+      "import": "./dist/import/index.js"
+    },
     "./qs/types": {
       "types": "./dist/qs/types.d.ts",
       "import": "./dist/qs/types.js"
@@ -78,6 +82,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
     "zod": "^3.25.76"
   },
   "devDependencies": {
