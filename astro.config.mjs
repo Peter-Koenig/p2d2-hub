@@ -32,6 +32,9 @@ export default defineConfig({
       // Stage der Sitzungs-API (/api/editor, /api/workflow/jobs); ohne Wert antwortet sie mit 503
       P2D2_STAGE: envField.string({ context: "server", access: "secret", optional: true }),
       // Service-Token für POST /api/workflow/jobs/tick; ohne Wert antwortet die Route mit 503
+      // Nur lesender Zugang zu OpenStreetMap für den Export
+      OVERPASS_URL: envField.string({ context: "server", access: "secret", default: "https://overpass-api.de/api/interpreter" }),
+      OSM_API_URL: envField.string({ context: "server", access: "secret", default: "https://api.openstreetmap.org" }),
       P2D2_JOB_TOKEN: envField.string({ context: "server", access: "secret", optional: true }),
 
       // WFS-T-Credentials stage-spezifisch: process.env[WFST_ENDPOINT_<STAGE>] zur Laufzeit

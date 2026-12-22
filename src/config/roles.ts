@@ -43,6 +43,9 @@ export const PERMISSIONS: Record<string, string[]> = {
 
   /** Über Einwände entscheiden; die Verwaltung nur für die eigene Kommune */
   decideQs2Defect: ["qs1_reviewer", "verwaltung"],
+
+  /** OSM-Export: Datei erzeugen, bestätigen, verwerfen (/api/export) */
+  exportOsm: ["export_admin"],
 };
 
 /**

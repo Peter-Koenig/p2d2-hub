@@ -72,6 +72,10 @@
       "types": "./dist/qs/index.d.ts",
       "import": "./dist/qs/index.js"
     },
+    "./export": {
+      "types": "./dist/export/index.d.ts",
+      "import": "./dist/export/index.js"
+    },
     "./feed": {
       "types": "./dist/feed/index.d.ts",
       "import": "./dist/feed/index.js"
