@@ -12,7 +12,7 @@ export default {
         type: "p2d2Bereich",
         name: "additional:modules.p2d2Bereich.name",
         icon: "bi-layout-sidebar-inset-reverse",
-        /** Geöffnete Seite: {name, pfad, adresse}; adresse führt über die Anmeldung. */
+        /** Geöffnete Seite: {menue, name, pfad, adresse}; adresse führt über die Anmeldung. */
         eintrag: null,
         /** Zählt jeden Aufruf, damit derselbe Menüpunkt die Seite neu lädt. */
         aufruf: 0,
@@ -39,7 +39,7 @@ export default {
         /**
          * Zeigt eine Seite der Anwendung in der rechten Leiste.
          * @param {Object} context Vuex-Kontext.
-         * @param {{name: string, pfad: string, adresse: string}} eintrag Menüpunkt.
+         * @param {{menue: string, name: string, pfad: string, adresse: string}} eintrag Menüpunkt.
          * @returns {void}
          */
         oeffne ({commit, dispatch, rootGetters}, eintrag) {

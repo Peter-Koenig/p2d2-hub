@@ -29,9 +29,9 @@ export default {
             return kontoAdresse(runtime.anmeldeEndpunkt());
         },
 
-        /** @returns {string|null} Pfad der Seite, die gerade in der rechten Leiste steht. */
-        offenerPfad () {
-            return this.currentComponent("secondaryMenu")?.type === "p2d2Bereich" ? this.eintrag?.pfad : null;
+        /** @returns {{menue: string, pfad: string}|null} Menüpunkt, dessen Seite gerade in der rechten Leiste steht. */
+        offen () {
+            return this.currentComponent("secondaryMenu")?.type === "p2d2Bereich" ? this.eintrag : null;
         }
     },
     methods: {
@@ -41,11 +41,12 @@ export default {
 
         /**
          * Zeigt die Seite in der rechten Leiste.
+         * @param {string} menue Schlüssel des Menüs; dieselbe Seite kann in beiden Menüs stehen.
          * @param {{name: string, pfad: string}} punkt Menüpunkt.
          * @returns {void}
          */
-        zeige ({name, pfad}) {
-            this.oeffne({name, pfad, adresse: anmeldeAdresse(pfad)});
+        zeige (menue, {name, pfad}) {
+            this.oeffne({menue, name, pfad, adresse: anmeldeAdresse(pfad)});
         },
 
         /** Öffnet die Kontoseite im eigenen Fenster, wie das Portal seine Anmeldung. */
@@ -123,8 +124,8 @@ export default {
                 >
                     <button
                         type="button"
-                        :aria-pressed="offenerPfad === punkt.pfad"
-                        @click="zeige(punkt)"
+                        :aria-pressed="offen?.menue === menue.schluessel && offen.pfad === punkt.pfad"
+                        @click="zeige(menue.schluessel, punkt)"
                     >
                         {{ punkt.name }}
                     </button>
