@@ -465,6 +465,29 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect((await ruf("DELETE", pfad(still), verwaltung)).status).toBe(204);
     });
 
+    it("gibt eine abgelaufene Einheit beim nächsten Öffnen frei", async () => {
+      for (const e of [rheinkassel, klein]) await aufEinheitFreigeben(e);
+      const offen = async (e: Einheit, extra: Record<string, unknown> = {}) => oeffnen(e, null, { modus: "offen", altcha: await altcha(), ...extra });
+
+      // Ohne Entwurf: die Einheit ist sofort frei
+      const leer = (await oeffnen(rheinkassel, verwaltung)).body.sessionId;
+      expect((await offen(rheinkassel)).body).toMatchObject({ error: "EINHEIT_BELEGT" });
+      await ablaufen(leer);
+      const danach = await offen(rheinkassel, { basisVersion: 0 });
+      expect(danach.status).toBe(201);
+      expect(await version(leer)).toMatchObject({ version_nr: null, sitzung: "expired" });
+
+      // Mit Entwurf: Er wird Version, und die veraltete Basis wird abgelehnt
+      const mit = (await oeffnen(klein, verwaltung)).body.sessionId;
+      const { features } = (await ruf("GET", pfad(mit, "/features"), verwaltung)).body;
+      expect((await ruf("PUT", pfad(mit, "/entwurf"), verwaltung, { features: [grab(features[0], 1)] })).status).toBe(200);
+      await ablaufen(mit);
+      const veraltet = await offen(klein, { basisVersion: 0 });
+      const gesichert = await version(mit);
+      expect(gesichert).toMatchObject({ herkunft: "timeout", publikationsfaehig: false, anzahl_geaendert: 1, sitzung: "completed" });
+      expect(veraltet).toMatchObject({ status: 409, body: { error: "STAND_GEAENDERT", versionNr: gesichert.version_nr } });
+    });
+
     /** Beendet die QS aus den vorigen Tests, damit die Einheit wieder zu öffnen ist. */
     const aufEinheitFreigeben = (e: Einheit) => q("UPDATE wf_arbeitseinheiten SET state = 'bearbeitet', qs_version_nr = NULL WHERE einheit_id = $1", [e.id]);
   });

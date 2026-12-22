@@ -39,6 +39,46 @@ export async function jobLauf(k: Kontext, protokolliere: (sitzung: number, e: Ap
   return ergebnis;
 }
 
+/** Schließt eine Sitzung, die durch Ablauf endet; `null`: ohne Änderung, keine Version. */
+async function schliesseAbgelaufene(k: Kontext, id: number): Promise<number | null> {
+  const { versionNr } = await schliesseAb(k, await ladeSitzung(k, id), {
+    herkunft: "timeout",
+    publikationsfaehig: false,
+    pruefliste: null,
+    kommentar: null,
+    letzteSeq: null,
+  });
+  return versionNr;
+}
+
+/**
+ * Gibt eine Arbeitseinheit frei, deren Sitzung abgelaufen ist, ohne auf den Lauf
+ * zu warten. `versionNr` nennt die dabei gesicherte Version; `null`: Die Einheit
+ * ist noch in Bearbeitung.
+ */
+export async function gibAbgelaufeneFrei(
+  k: Kontext,
+  featureType: string,
+  einheitId: number,
+): Promise<{ versionNr: number | null } | null> {
+  const [s] = await abfrage(
+    k,
+    `SELECT id FROM ${tab(k, "wf_sessions")}
+      WHERE feature_type = $1 AND einheit_id = $2 AND state IN ('active', 'paused') AND expires_at < now()`,
+    [featureType, einheitId],
+  );
+  if (!s) return null;
+  try {
+    return { versionNr: await schliesseAbgelaufene(k, Number(s.id)) };
+  } catch (e) {
+    const fehler = fehlerAusDb(e);
+    if (fehler.code !== "SITZUNG_BEENDET") throw fehler;
+    // Ein gleichzeitiger Lauf war schneller
+    const [v] = await abfrage(k, `SELECT version_nr FROM ${tab(k, "wf_versionen")} WHERE session_id = $1`, [s.id]);
+    return { versionNr: v ? Number(v.version_nr) : null };
+  }
+}
+
 async function laufe(k: Kontext, ergebnis: JobErgebnis, protokolliere: (sitzung: number, e: ApiFehler) => void): Promise<void> {
   const sitzungen = tab(k, "wf_sessions");
   const pausiert = await abfrage(
@@ -62,14 +102,7 @@ async function laufe(k: Kontext, ergebnis: JobErgebnis, protokolliere: (sitzung:
       break;
     }
     try {
-      const { versionNr } = await schliesseAb(k, await ladeSitzung(k, Number(id)), {
-        herkunft: "timeout",
-        publikationsfaehig: false,
-        pruefliste: null,
-        kommentar: null,
-        letzteSeq: null,
-      });
-      if (versionNr === null) ergebnis.ohneVersion++;
+      if ((await schliesseAbgelaufene(k, Number(id))) === null) ergebnis.ohneVersion++;
       else ergebnis.versionen++;
     } catch (e) {
       const fehler = fehlerAusDb(e);

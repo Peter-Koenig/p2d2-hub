@@ -115,6 +115,11 @@ export function geoPrefixFuerStage(stage: string): string {
   return GEO_PREFIX_EXCEPTIONS[stage] ?? stage;
 }
 
+/** Umkehrung von {@link geoPrefixFuerStage}. */
+export function stageFuerGeoPrefix(workspace: string): string {
+  return Object.keys(GEO_PREFIX_EXCEPTIONS).find((stage) => GEO_PREFIX_EXCEPTIONS[stage] === workspace) ?? workspace;
+}
+
 export function resolveStageFromUrl(hostname: string): StageConfig {
   const host = hostname.split(":")[0].toLowerCase();
 

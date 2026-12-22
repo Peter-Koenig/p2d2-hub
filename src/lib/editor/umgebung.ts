@@ -4,15 +4,17 @@
 //
 // Die Stage kommt nur aus der Umgebung. Aus dem Hostnamen abgeleitet wäre
 // localhost die Stage de1, und ein Testaufruf schriebe in fremde Daten.
-import { P2D2_STAGE } from "astro:env/server";
-import { deriveWorkspaceEndpoint, geoPrefixFuerStage } from "@p2d2/core";
+// Ohne P2D2_STAGE gilt der GeoServer-Workspace, für den der Server ohnehin
+// eingerichtet ist (WFST_WORKSPACE, z. B. "fv").
+import { P2D2_STAGE, WFST_WORKSPACE } from "astro:env/server";
+import { deriveWorkspaceEndpoint, geoPrefixFuerStage, stageFuerGeoPrefix } from "@p2d2/core";
 import { ApiFehler, type Kontext } from "@p2d2/core/sitzungen";
 import { getDb } from "../db";
 
 export function leseKontext(): Kontext {
-  const stage = P2D2_STAGE ?? "";
+  const stage = P2D2_STAGE || stageFuerGeoPrefix(WFST_WORKSPACE);
   if (!/^[a-z][a-z0-9]{1,20}$/.test(stage)) {
-    throw new ApiFehler(503, "NICHT_EINGERICHTET", "Die Bearbeitung ist hier nicht eingerichtet.", {}, "P2D2_STAGE fehlt oder ist ungültig");
+    throw new ApiFehler(503, "NICHT_EINGERICHTET", "Die Bearbeitung ist hier nicht eingerichtet.", {}, "weder P2D2_STAGE noch WFST_WORKSPACE nennt eine Stage");
   }
   const wert = (name: string, allgemein: string) => process.env[`${name}_${stage.toUpperCase()}`] || process.env[allgemein] || "";
   const workspace = geoPrefixFuerStage(stage);
