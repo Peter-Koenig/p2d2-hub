@@ -22,13 +22,13 @@ export interface Menue {
 
 const ERSTE_PRUEFUNG = { name: "Erste Prüfung", pfad: "/qs/1", rolle: "qs1_reviewer" };
 
-/** `rolle` verlangt zusätzlich zur Gruppe des Menüs ein weiteres Recht. */
-const MENUES: readonly (Omit<Menue, "punkte"> & { punkte: readonly (MenuePunkt & { rolle?: string })[] })[] = [
+/** `rolle` verlangt zusätzlich zur Gruppe des Menüs ein weiteres Recht; im Portal ist das Menü selbst die Übersicht. */
+const MENUES: readonly (Omit<Menue, "punkte"> & { punkte: readonly (MenuePunkt & { rolle?: string; nichtImPortal?: true })[] })[] = [
   {
     schluessel: "verwaltung",
     name: "Verwaltung",
     punkte: [
-      { name: "Übersicht", pfad: "/verwaltung" },
+      { name: "Übersicht", pfad: "/verwaltung", nichtImPortal: true },
       { name: "Arbeitseinheiten", pfad: "/verwaltung/arbeitseinheiten" },
       { name: "Veröffentlichung", pfad: "/verwaltung/veroeffentlichung" },
       ERSTE_PRUEFUNG,
@@ -39,7 +39,7 @@ const MENUES: readonly (Omit<Menue, "punkte"> & { punkte: readonly (MenuePunkt &
     schluessel: "osm",
     name: "OSM",
     punkte: [
-      { name: "Übersicht", pfad: "/osm" },
+      { name: "Übersicht", pfad: "/osm", nichtImPortal: true },
       ERSTE_PRUEFUNG,
       { name: "Zweite Prüfung", pfad: "/qs/2" },
       { name: "Export", pfad: "/export", rolle: "export_admin" },
@@ -48,11 +48,13 @@ const MENUES: readonly (Omit<Menue, "punkte"> & { punkte: readonly (MenuePunkt &
 ];
 
 /** Menüs einer angemeldeten Person; ohne eine der beiden Gruppen keines. */
-export function menuesFuer(rollen: readonly string[]): Menue[] {
+export function menuesFuer(rollen: readonly string[], ort: "anwendung" | "portal" = "anwendung"): Menue[] {
   return MENUES.filter((m) => rollen.includes(m.schluessel)).map(({ schluessel, name, punkte }) => ({
     schluessel,
     name,
-    punkte: punkte.filter((p) => !p.rolle || rollen.includes(p.rolle)).map((p) => ({ name: p.name, pfad: p.pfad })),
+    punkte: punkte
+      .filter((p) => (!p.rolle || rollen.includes(p.rolle)) && !(p.nichtImPortal && ort === "portal"))
+      .map((p) => ({ name: p.name, pfad: p.pfad })),
   }));
 }
 

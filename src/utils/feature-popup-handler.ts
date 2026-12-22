@@ -17,6 +17,7 @@ import {
 } from "@p2d2/core/navigation";
 import type { Gebiet, Klickfolge, Schritt } from "@p2d2/core/navigation";
 import { registerEditorWindow } from "./cross-window-events";
+import { FENSTER } from "./fenster";
 import { gebietVon } from "./wfs-layer-manager";
 import type { WFSLayerManager } from "./wfs-layer-manager";
 
@@ -28,7 +29,6 @@ interface ContainerEigenschaften {
   osm_admin_level: number;
 }
 
-const FENSTER = "width=1200,height=800,resizable=yes,scrollbars=yes,location=yes";
 const TITEL_ID = "feature-popup-titel";
 /** Dauer von fadeOut in feature-popup.css */
 const AUSBLENDEN_MS = 150;

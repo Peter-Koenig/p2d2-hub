@@ -29,13 +29,15 @@ supplement/masterportal/
 │   │       └── p2d2/                # Kachelbilder (generiert aus public/images)
 │   └── localdata/          # Demodaten
 ├── addons/
-│   ├── addonsConf.json     # registriert p2d2FeatureEditor (javascript), p2d2Crs und p2d2Selector (tool)
+│   ├── addonsConf.json     # registriert p2d2FeatureEditor (javascript), p2d2Crs, p2d2Bereich und p2d2Selector (tool)
 │   ├── p2d2FeatureEditor/  # Klick auf Feature öffnet den Astro-Feature-Editor
 │   │   ├── index.js
 │   │   └── js/             # clickFlow, gebietFlow, editorUrl, editorConfig, editorDialog, editorProjection
 │   ├── p2d2Crs/            # Projektions-Switch (Werkzeug-Menü)
 │   │   ├── index.js, components/, store/, locales/
 │   │   └── js/             # utm, viewSwap, runtime
+│   ├── p2d2Bereich/        # Seiten der Anwendung in der rechten Leiste (Verwaltung und OSM)
+│   │   └── index.js, components/, store/, locales/
 │   └── p2d2Selector/       # Konto, Verwaltung und OSM, Auswahl Kommune/Kategorie, dynamischer Layer (Hauptmenü)
 │       ├── index.js, components/, store/, locales/
 │       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime,
@@ -425,8 +427,23 @@ dieselbe Kachel hebt die Auswahl auf. Vuex-Modul `Modules/P2d2Selector`, kein
   prüft die Anwendung.
 - Die Punkte kommen aus `packages/core/src/menue/menue.ts` wie in der Kopfzeile
   der Anwendung; `js/menue.js` wird daraus erzeugt
-  (`npm run generate:masterportal-navigation`). Sie öffnen einen neuen Tab, die
-  bestehende Anmeldung gilt dort weiter.
+  (`npm run generate:masterportal-navigation`). Im Portal fehlen nur die
+  Übersichtsseiten, das Menü ist dort selbst die Übersicht.
+- **Listen und Formulare** zeigt das Add-on `p2d2Bereich` in der rechten Leiste
+  neben der Karte, so breit wie das Statistik-Dashboard des Portals (47 vw) und
+  verstellbar. X und „Menü“ stellen den Stand vor dem Öffnen her.
+- **Editor und Prüfansicht** haben eine eigene Karte. Sie öffnen im Fenster wie
+  nach einem Klick auf die Karte. „Fenster schließen“ führt zurück; die Liste
+  lädt dann neu, außer es stehen Eingaben darin (`src/utils/fenster.ts`).
+- **„Konto verwalten“** öffnet ein Fenster, wie das Portal bei der Anmeldung.
+
+Die Leiste enthält einen Rahmen (`iframe`) mit der Seite der Anwendung. Portal
+und Anwendung haben dieselbe Origin. Der Browser schickt in einem Rahmen
+`Sec-Fetch-Dest: iframe` mit, auch nach Links, Formularen und der Anmeldung.
+`src/layouts/BaseLayout.astro` lässt dann Kopf- und Fußzeile weg, und
+`src/styles/portal.css` setzt Schrift und Farben des Portals. Muss sich jemand
+neu anmelden, erscheint Keycloak in der Leiste. Dafür muss der Realm das
+Einbetten erlauben (`frame-ancestors`), in der CIVITAS-Installation ist das so.
 
 #### Darstellung
 

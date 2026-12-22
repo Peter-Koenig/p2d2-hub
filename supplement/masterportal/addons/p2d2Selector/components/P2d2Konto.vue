@@ -3,8 +3,8 @@ SPDX-FileCopyrightText: 2026 p2d2 Contributors
 SPDX-License-Identifier: EUPL-1.2
 p2d2: Konto und die Bereiche „Verwaltung“ und „OSM“ oberhalb der Kommunenauswahl.
 Anmelden und Abmelden übernimmt das Login-Modul des Portals (Modules/Login); die
-Menüpunkte (js/menue.js, erzeugt) öffnen die Seiten der Anwendung in einem neuen
-Tab, damit die Karte stehen bleibt.
+Menüpunkte (js/menue.js, erzeugt) zeigen die Seiten der Anwendung in der rechten
+Leiste neben der Karte (Add-on p2d2Bereich).
 -->
 <script>
 import {mapActions, mapGetters} from "vuex";
@@ -16,21 +16,42 @@ export default {
     name: "P2d2Konto",
     computed: {
         ...mapGetters("Modules/Login", ["loggedIn", "screenName", "email", "accessToken"]),
+        ...mapGetters("Modules/P2d2Bereich", ["eintrag"]),
+        ...mapGetters("Menu", ["currentComponent"]),
 
         /** @returns {{schluessel: string, name: string, punkte: {name: string, pfad: string}[]}[]} Menüs nach Rolle. */
         menues () {
-            return this.loggedIn ? menuesFuer(rollenAusToken(this.accessToken, runtime.rollenClient)) : [];
+            return this.loggedIn ? menuesFuer(rollenAusToken(this.accessToken, runtime.rollenClient), "portal") : [];
         },
 
         /** @returns {string|null} Kontoseite von Keycloak. */
         kontoUrl () {
             return kontoAdresse(runtime.anmeldeEndpunkt());
+        },
+
+        /** @returns {string|null} Pfad der Seite, die gerade in der rechten Leiste steht. */
+        offenerPfad () {
+            return this.currentComponent("secondaryMenu")?.type === "p2d2Bereich" ? this.eintrag?.pfad : null;
         }
     },
     methods: {
         ...mapActions("Modules/Login", ["logout"]),
         ...mapActions("Menu", ["changeCurrentComponent"]),
-        anmeldeAdresse,
+        ...mapActions("Modules/P2d2Bereich", ["oeffne"]),
+
+        /**
+         * Zeigt die Seite in der rechten Leiste.
+         * @param {{name: string, pfad: string}} punkt Menüpunkt.
+         * @returns {void}
+         */
+        zeige ({name, pfad}) {
+            this.oeffne({name, pfad, adresse: anmeldeAdresse(pfad)});
+        },
+
+        /** Öffnet die Kontoseite im eigenen Fenster, wie das Portal seine Anmeldung. */
+        verwalteKonto () {
+            runtime.oeffneFenster(this.kontoUrl, "p2d2-konto");
+        },
 
         /** Öffnet das Login-Werkzeug des Portals; es zeigt das Anmeldefenster. */
         anmelden () {
@@ -61,15 +82,14 @@ export default {
                     />
                     {{ screenName || email }}
                 </span>
-                <a
+                <button
                     v-if="kontoUrl"
+                    type="button"
                     class="btn btn-secondary btn-sm"
-                    :href="kontoUrl"
-                    target="_blank"
-                    rel="noopener"
+                    @click="verwalteKonto"
                 >
                     {{ $t("additional:modules.p2d2Selector.konto.verwalten") }}
-                </a>
+                </button>
                 <button
                     type="button"
                     class="btn btn-secondary btn-sm"
@@ -101,11 +121,13 @@ export default {
                     v-for="punkt in menue.punkte"
                     :key="punkt.pfad"
                 >
-                    <a
-                        :href="anmeldeAdresse(punkt.pfad)"
-                        target="_blank"
-                        rel="noopener"
-                    >{{ punkt.name }}</a>
+                    <button
+                        type="button"
+                        :aria-pressed="offenerPfad === punkt.pfad"
+                        @click="zeige(punkt)"
+                    >
+                        {{ punkt.name }}
+                    </button>
                 </li>
             </ul>
         </details>
@@ -135,19 +157,28 @@ export default {
     list-style: none;
 }
 
-.p2d2-menue a {
+.p2d2-menue button {
     display: block;
+    width: 100%;
     padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+    border: 0;
+    background: none;
     color: inherit;
-    text-decoration: none;
+    text-align: left;
 }
 
-.p2d2-menue a:hover {
+.p2d2-menue button:hover {
     text-decoration: underline;
 }
 
+/* Farbe der ausgewählten Einträge im Portal ($primary) */
+.p2d2-menue button[aria-pressed="true"] {
+    background: #d6e3ff;
+    font-weight: 700;
+}
+
 .p2d2-menue > summary:focus-visible,
-.p2d2-menue a:focus-visible {
+.p2d2-menue button:focus-visible {
     outline: 2px solid #0d6efd;
     outline-offset: -2px;
 }

@@ -52,6 +52,14 @@ export default {
     // Config ist eine globale Konstante aus config.js, keine Eigenschaft von window
     anmeldeEndpunkt: () => typeof Config === "undefined" ? null : Config.login?.oidcAuthorizationEndpoint ?? null,
     neuLaden: () => window.location.reload(),
+    /** Fenster in der Mitte des Portals; ein zweiter Aufruf holt dasselbe Fenster nach vorn. */
+    oeffneFenster: (url, name) => {
+        const breite = Math.min(900, window.screen.availWidth),
+            hoehe = Math.min(760, window.screen.availHeight);
+
+        window.open(url, name, `width=${breite},height=${hoehe},resizable=yes,scrollbars=yes,` +
+            `left=${window.screenX + (window.outerWidth - breite) / 2},top=${window.screenY + (window.outerHeight - hoehe) / 2}`)?.focus();
+    },
     getMap: () => window.mapCollection?.getMap("2D") ?? null,
     transform,
     transformExtent,

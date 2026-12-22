@@ -23,6 +23,12 @@ describe("menuesFuer", () => {
     for (const rollen of [[], ["editor"], ["qs1_reviewer"], ["export_admin", "qs2_reviewer"]]) expect(menuesFuer(rollen)).toEqual([]);
   });
 
+  it("lässt im Portal nur die Übersichten weg", () => {
+    const punkte = (ort?: "portal") => menuesFuer(alle, ort).flatMap((m) => m.punkte.map((p) => p.pfad));
+    expect(punkte("portal")).toEqual(punkte().filter((p) => p !== "/verwaltung" && p !== "/osm"));
+    expect(menuesFuer(["osm"], "portal").map((m) => m.name)).toEqual(["OSM"]);
+  });
+
   it("führt nur auf vorhandene Seiten", () => {
     const seiten = join(__dirname, "../pages");
     for (const { pfad } of menuesFuer(alle).flatMap((m) => m.punkte)) {

@@ -82,7 +82,7 @@ const WERKZEUGE = [
   {!einheit && (
     <div class="ed-leer">
       <h1>{stoerung || "Diese Arbeitseinheit gibt es nicht oder sie ist nicht veröffentlicht."}</h1>
-      <p><a href="/">Zur Startseite</a> oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>als Verwaltung anmelden</a></p>
+      <p><a href="/" data-zurueck>Zur Startseite</a> oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>als Verwaltung anmelden</a></p>
     </div>
   )}
 
@@ -190,7 +190,7 @@ const WERKZEUGE = [
           )}
           <p id="ed-start-meldung" class="ed-dialogmeldung" role="alert"></p>
           <div class="ed-knoepfe">
-            <a href="/">Zurück</a>
+            <a href="/" data-zurueck>Zurück</a>
             <button id="ed-start-knopf" class="ed-haupt">Bearbeitung starten</button>
           </div>
         </form>
@@ -246,7 +246,7 @@ const WERKZEUGE = [
         <h2>Sitzung beendet</h2>
         <p id="ed-ende-text"></p>
         <div class="ed-knoepfe">
-          <a href="/">Zur Startseite</a>
+          <a href="/" data-zurueck>Zur Startseite</a>
           <a href="" class="ed-haupt">Erneut bearbeiten</a>
         </div>
       </dialog>

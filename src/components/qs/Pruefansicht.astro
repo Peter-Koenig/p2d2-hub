@@ -20,14 +20,14 @@ const { stufe, status, daten, liste } = Astro.props;
   <header slot="header" class="ed-kopf">
     <a href="/" class="ed-marke"><img src="/images/logo.svg" alt="" /> p2d2</a>
     <h1 id="qs-titel">{stufe === 1 ? "Erste" : "Zweite"} Prüfung</h1>
-    {liste && <a href={`/qs/${stufe}`} class="ed-link">Arbeitsliste</a>}
+    {liste && <a href={`/qs/${stufe}`} class="ed-link" data-zurueck>Arbeitsliste</a>}
   </header>
 
   {!daten && (
     <div class="ed-leer">
       <h1>{status === 401 ? "Die Prüfansicht ist nur für Angemeldete sichtbar." : "Diese Arbeitseinheit gibt es nicht."}</h1>
       <p>
-        <a href="/">Zur Startseite</a>
+        <a href="/" data-zurueck>Zur Startseite</a>
         {status === 401 && <>oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>anmelden</a></>}
       </p>
     </div>
@@ -75,7 +75,7 @@ const { stufe, status, daten, liste } = Astro.props;
           <p id="qs-ende-text"></p>
           <div class="ed-knoepfe">
             <a id="qs-neu-laden" href="">Ansicht neu laden</a>
-            <a href={liste ? `/qs/${stufe}` : "/"} class="ed-haupt">{liste ? "Zur Arbeitsliste" : "Zur Startseite"}</a>
+            <a href={liste ? `/qs/${stufe}` : "/"} class="ed-haupt" data-zurueck>{liste ? "Zur Arbeitsliste" : "Zur Startseite"}</a>
           </div>
         </dialog>
       </div>
