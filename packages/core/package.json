@@ -64,6 +64,10 @@
       "types": "./dist/workflow/db.d.ts",
       "import": "./dist/workflow/db.js"
     },
+    "./klassen": {
+      "types": "./dist/klassen/index.d.ts",
+      "import": "./dist/klassen/index.js"
+    },
     "./qs/types": {
       "types": "./dist/qs/types.d.ts",
       "import": "./dist/qs/types.js"

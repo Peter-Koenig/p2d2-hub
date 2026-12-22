@@ -34,3 +34,4 @@ export * from "./workflow/types";
 export * from "./workflow/utils";
 export * from "./workflow/db";
 export * from "./qs/types";
+export * from "./klassen";
