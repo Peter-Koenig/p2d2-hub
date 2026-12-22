@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+//
+// POST /api/workflow/jobs/tick – regelmäßiger Lauf, jede Minute von außen
+// ausgelöst. Anmeldung mit `Authorization: Bearer <P2D2_JOB_TOKEN>`.
+import { createHash, timingSafeEqual } from "node:crypto";
+import { P2D2_JOB_TOKEN } from "astro:env/server";
+import { ApiFehler, jobLauf } from "@p2d2/core/sitzungen";
+import { json, protokolliere, route } from "../../../../lib/editor/route";
+
+const hash = (text: string) => createHash("sha256").update(text).digest();
+
+export const POST = route(async ({ request }, k) => {
+  if (!P2D2_JOB_TOKEN) {
+    throw new ApiFehler(503, "NICHT_EINGERICHTET", "Der Job ist hier nicht eingerichtet.", {}, "P2D2_JOB_TOKEN fehlt");
+  }
+  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
+  if (!timingSafeEqual(hash(token), hash(P2D2_JOB_TOKEN))) {
+    throw new ApiFehler(401, "NICHT_ANGEMELDET", "Token fehlt oder ist falsch.");
+  }
+  return json(200, await jobLauf(k, (sitzung, e) => protokolliere(`Job, Sitzung ${sitzung}`, e)));
+});

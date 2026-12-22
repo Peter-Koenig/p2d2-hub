@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: ALTCHA-Captcha-Challenge-API für Kontaktformular
+// p2d2: ALTCHA-Captcha-Challenge-API für Kontaktformular und offene Bearbeitung
 import type { APIRoute } from "astro";
 import { createChallenge } from "altcha-lib";
 import { ALTCHA_HMAC_KEY, APP_DEBUG } from "astro:env/server";
 
-export const GET: APIRoute = async () => {
+/** Aufgaben für eine Bearbeitungssitzung gelten zehn Minuten und nur einmal. */
+const SITZUNG_GUELTIG_MS = 10 * 60 * 1000;
+
+export const GET: APIRoute = async ({ url }) => {
   try {
     // Get HMAC key from environment (required)
     const hmacKey = ALTCHA_HMAC_KEY;
@@ -25,6 +28,9 @@ export const GET: APIRoute = async () => {
       algorithm: "SHA-256",
       maxnumber: 50000,
       hmacKey,
+      ...(url.searchParams.get("zweck") === "sitzung"
+        ? { expires: new Date(Date.now() + SITZUNG_GUELTIG_MS) }
+        : {}),
     });
 
     // Filter response: Only send fields that the widget expects
