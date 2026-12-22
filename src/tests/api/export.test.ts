@@ -7,24 +7,15 @@
 // von OpenStreetMap sind nachgebildet; es geht keine Anfrage nach außen.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DOMParser } from "@xmldom/xmldom";
-import postgres from "postgres";
 import { bestaetigeExport, erzeugeExport, gleicheAb, ladeExportEinheiten, ladeOffenenExport, verwirfExport, type ExportErgebnis, type OsmZugang } from "@p2d2/core/export";
 import { SEITENGROESSE, ladeFeed, ladeFreigabe } from "@p2d2/core/feed";
 import type { Kontext } from "@p2d2/core/sitzungen";
+import { loescheSperrvermerk, setzeSperrvermerk } from "@p2d2/core/veroeffentlichung";
+import { KOMMUNE, flur, mast, oeffneTestkommune, type P, type Testkommune } from "./testkommune";
 
-const { P2D2_TEST_URL, P2D2_STAGE } = process.env;
+const { P2D2_TEST_URL } = process.env;
 const AKTEUR = "iss#test-export";
-const KOMMUNE = "xx-Testhausen";
 const BASIS = "https://p2d2.example";
-type P = [number, number];
-
-/** Rechteck Nr. i, rund 11 × 11 m, nach Osten um `dx` Grad verschoben */
-const flur = (i: number, dx = 0): P[] => {
-  const x = Number((10.001 + i * 0.0002 + dx).toFixed(7));
-  const o = Number((x + 0.0001).toFixed(7));
-  return [[x, 5.001], [o, 5.001], [o, 5.0011], [x, 5.0011], [x, 5.001]];
-};
-const mast = (i: number, dx = 0): P => [Number((10.005 + i * 0.0005 + dx).toFixed(7)), 5.005];
 
 /** Nachgebildeter Bestand in OSM: Wege und Punkte, dazu die Antworten der beiden Dienste */
 class Osm {
@@ -61,15 +52,13 @@ const wegXml = (id: number, ring: P[], tags: Record<string, string>, version = 1
 };
 
 describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune", () => {
-  let sql: postgres.Sql<{}>;
+  let t: Testkommune;
   let k: Kontext;
-  let tx: any;
-  let fertig: () => void;
-  let ablauf: Promise<unknown>;
+  let q: Testkommune["q"];
+  let importiere: Testkommune["importiere"];
   let kommune: number;
   const ids: Record<string, string> = {};
   const osm = new Osm();
-  const q = (text: string, werte: unknown[] = []): Promise<any[]> => tx.unsafe(text, werte);
   const fehler = (p: Promise<unknown>) => p.then(() => null, (e) => [e.status, e.code]);
   const einheit = async (klasse: string) => (await q("SELECT einheit_id, state, freigegeben_version_nr FROM wf_arbeitseinheiten WHERE kommune_id = $1 AND feature_type = $2", [kommune, klasse]))[0];
   const vorhanden = async () => (await q("SELECT string_agg(flur_nr, ',' ORDER BY flur_nr) AS x FROM p2d2_grabflure WHERE kommune_id = $1", [kommune]))[0].x;
@@ -80,44 +69,15 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     const [{ s }] = await q("SELECT wf_session_oeffnen($1, $2, 'geschuetzt', 'iss#test-verwaltung', $3) AS s", [klasse, e, `hash-${klasse}`]);
     await q("UPDATE wf_sessions SET abschluss = $2::text::jsonb WHERE id = $1", [s, JSON.stringify({ herkunft: "abschluss", umfang: "differenz", anzahl: 1, publikationsfaehig: true, kommentar: "Test" })]);
     await q(`INSERT INTO ${versionen} (session_id, ${spalten}) SELECT $1, p2d2_uuid::uuid, geom, ${spalten.split(",").slice(2).join(",")} FROM v_${versionen.slice(5, -10)}_bearbeitung WHERE einheit_id = $2 ORDER BY p2d2_uuid LIMIT 1`, [s, e]);
-    await tx.unsafe("SET CONSTRAINTS ALL IMMEDIATE; SET CONSTRAINTS ALL DEFERRED");
+    await t.schliesseAb();
     await q("SELECT wf_uebergang($1, $2, 'exportbereit', $3, 'offen', '{}')", [klasse, e, AKTEUR]);
   }
 
-  async function importiere(klasse: string, zeilen: { schluessel: string; geom: object; attribute: object }[]) {
-    await tx.unsafe("DROP TABLE IF EXISTS pg_temp.wf_t_import; CREATE TEMP TABLE wf_t_import (nr int, schluessel text, geom geometry, attribute jsonb) ON COMMIT DROP");
-    await q("INSERT INTO pg_temp.wf_t_import SELECT row_number() OVER (), z->>'schluessel', ST_SetSRID(ST_GeomFromGeoJSON(z->>'geom'), 4326), z->'attribute' FROM jsonb_array_elements($1::text::jsonb) z", [JSON.stringify(zeilen)]);
-    return (await q("SELECT wf_import_uebernehmen($1, $2, 'test') AS b", [klasse, kommune]))[0].b;
-  }
   const lieferung = (n: number) => Array.from({ length: n }, (_, i) => ({ schluessel: `S${i + 1}`, geom: { type: "MultiPolygon", coordinates: [[flur(i + 1)]] }, attribute: { flur_nr: `F${i + 1}` } }));
 
   beforeAll(async () => {
-    const { DB_HOST: host, DB_PORT, DB_NAME: database, DB_USER: username, DB_PASSWORD: password } = process.env;
-    sql = postgres({ host, port: Number(DB_PORT), database, username, password, max: 1, onnotice: () => {}, connection: { search_path: `p2d2_${P2D2_STAGE},public`, application_name: "p2d2-test" } });
-    await new Promise<void>((bereit, abbruch) => {
-      ablauf = sql
-        .begin(async (t) => {
-          tx = t;
-          bereit();
-          await new Promise<void>((r) => (fertig = r));
-          throw new Error("ROLLBACK");
-        })
-        .catch((e) => (e.message === "ROLLBACK" ? undefined : abbruch(e)));
-    });
-    k = { db: { begin: (fn: any) => tx.savepoint(fn), unsafe: (t: string, w: any) => tx.unsafe(t, w) } as any, schema: `p2d2_${P2D2_STAGE}`, wfst: {} as any };
-
-    [{ id: kommune }] = await q("INSERT INTO p2d2_kommunen (wp_name, name, osm_relation_id, country_code) VALUES ($1, 'Testhausen', -1, 'XX') RETURNING id", [KOMMUNE]);
-    await q(
-      `INSERT INTO p2d2_containers (id, container_type, osm_admin_level, osm_id, osm_name, wp_name, municipality, kommune_id, geometry)
-       VALUES (-1, 'administrative', 8, 'relation_-1', 'Testhausen', $1, 'Testhausen', $2, ST_Multi(ST_MakeEnvelope(9.9, 4.9, 10.1, 5.1, 4326))),
-              (-2, 'cemetery', 8, 'way_-1', 'Testfriedhof', $1, 'Testhausen', $2, ST_Multi(ST_MakeEnvelope(10, 5, 10.01, 5.01, 4326)))`,
-      [KOMMUNE, kommune],
-    );
-    await q("INSERT INTO wf_ebenen (kommune_id, thema, position, container_type, level, bezeichnung) VALUES ($1, 'fahnenmaste', 1, 'administrative', 8, 'Stadt'), ($1, 'friedhoefe', 1, 'cemetery', 8, 'Friedhof')", [kommune]);
-    for (const thema of ["fahnenmaste", "friedhoefe"]) await q("SELECT wf_gebiete_bilden($1, $2)", [kommune, thema]);
-    for (const [klasse, felder] of [["grabflur", { flur_nr: "NR" }], ["fahnenmast", { hoehe: "H" }]] as const) {
-      await q("INSERT INTO wf_importprofile (kommune_id, feature_type, quelle, crs, felder, schluessel, lizenz) VALUES ($1, $2, '{\"name\": \"erfunden\", \"format\": \"geojson\"}', 'EPSG:4326', $3::text::jsonb, 'ID', NULL)", [kommune, klasse, JSON.stringify(felder)]);
-    }
+    t = await oeffneTestkommune();
+    ({ k, q, importiere, kommune } = t);
     await importiere("grabflur", [...lieferung(6), ...lieferung(9).slice(7).map((z) => ({ ...z, geom: { type: "MultiPolygon", coordinates: [[flur(12)]] } }))]); // F8 und F9 im Stapel
     await importiere("fahnenmast", [1, 2, 3].map((i) => ({ schluessel: `M${i}`, geom: { type: "Point", coordinates: mast(i) }, attribute: { hoehe: i } })));
     await q(
@@ -136,11 +96,7 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     osm.weg(9, flur(20), { cemetery: "sector" }); // fehlt in p2d2
   }, 60_000);
 
-  afterAll(async () => {
-    fertig?.();
-    await ablauf;
-    await sql?.end({ timeout: 5 });
-  });
+  afterAll(() => t?.beende());
 
   it("lehnt Demodaten ab, ohne OSM zu fragen", async () => {
     const [d] = await q("SELECT einheit_id FROM wf_arbeitseinheiten e JOIN p2d2_kommunen k ON k.id = e.kommune_id WHERE k.wp_name = 'de-Köln' AND feature_type = 'grabflur' LIMIT 1");
@@ -206,6 +162,14 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     expect(osm.anfragen.at(-1)).toBe("https://osm.example/api/0.6/changeset/77/download");
     expect(await fehler(gleicheAb(k, osm.zugang, x.exportId, "404"))).toEqual([404, "CHANGESET_UNBEKANNT"]);
     expect(await fehler(gleicheAb(k, osm.zugang, x.exportId, "abc"))).toEqual([422, "CHANGESET_FEHLT"]);
+  });
+
+  it("meldet beim Sperren, dass das Objekt schon in einer offenen Datei steht", async () => {
+    expect(await setzeSperrvermerk(k, KOMMUNE, "grabflur", ids.F1, "iss#test-verwaltung", { attribute: null })).toEqual({ offenerExport: x.exportId });
+    const { offen, gefunden } = await gleicheAb(k, osm.zugang, x.exportId, 77);
+    // Ohne Titel, weil das Objekt gesperrt ist; entschieden werden muss trotzdem
+    expect([offen.map((o) => o.titel), gefunden.map((g) => g.titel)]).toEqual([["F5", null], ["F3", "F4"]]);
+    await loescheSperrvermerk(k, KOMMUNE, "grabflur", ids.F1, "iss#test-verwaltung");
   });
 
   const feed = async (seite: number | null = null, klasse: string | null = "grabflur") => {

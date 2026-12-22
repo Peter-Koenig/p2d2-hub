@@ -782,6 +782,13 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       for (const seite of ["0", "x", "999"]) expect((await ruf("GET", `/feeds/de-K%C3%B6ln.atom?seite=${seite}`, null)).status).toBe(404);
     });
 
+    it("bietet Demodaten zum Export an, erzeugt aber keine Datei", async () => {
+      const liste = await ruf("GET", "/api/export/einheiten?kommune=de-K%C3%B6ln&klasse=grab", exportAdmin);
+      expect(liste.body.einheiten.find((e: any) => e.einheitId === klein.id)).toMatchObject({ demodaten: true, osmFrei: false, offen: null, anzahl: klein.anzahl });
+      const r = await ruf("POST", `/api/export/grab/${klein.id}`, exportAdmin, { versionNr: 1 });
+      expect([r.status, r.body.error]).toEqual([409, "FREIGABE_FEHLT"]);
+    });
+
     it("gibt nach einem bestätigten Einwand zurück in die Bearbeitung", async () => {
       await inDieQs2();
       await kuendigeAn(exportAdmin);
@@ -831,6 +838,64 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const [{ n }] = await q("SELECT count(*)::int AS n FROM p2d2_graeber_entwurf WHERE session_id = $1", [id]);
       expect(n).toBe(400);
       expect((await ruf("DELETE", `${pfad(id)}?verwerfen=true`, verwaltung)).status).toBe(204);
+    });
+  });
+
+  describe("Rechte an Export, Freigaben und Sperrvermerken", () => {
+    const KOELN = "de-K%C3%B6ln";
+    let exportAdmin: string;
+    beforeAll(async () => {
+      exportAdmin = await anmelden("export", ["export_admin"], "de-Bonn");
+    });
+
+    it("lässt nur export_admin exportieren", async () => {
+      const aufrufe: [string, string, unknown?][] = [
+        ["GET", "/api/export/einheiten"],
+        ["POST", `/api/export/grab/${klein.id}`, { versionNr: 1 }],
+        ["GET", "/api/export/offen/1"],
+        ["GET", "/api/export/offen/1/abgleich?changeset=1"],
+        ["POST", "/api/export/offen/1/bestaetigung", { changeset: 1, objekte: [] }],
+        ["POST", "/api/export/offen/1/verwerfen"],
+      ];
+      for (const [methode, pfad, body] of aufrufe) {
+        const status = await Promise.all([null, verwaltung].map(async (c) => (await ruf(methode, pfad, c, body)).status));
+        expect([methode, pfad, status]).toEqual([methode, pfad, [401, 403]]);
+      }
+      for (const id of ["999999999", "x"]) expect((await ruf("GET", `/api/export/offen/${id}`, exportAdmin)).status).toBe(404);
+      // Ohne JSON-Content-Type wird auch ein leerer Aufruf abgewiesen
+      expect((await ruf("POST", "/api/export/offen/999999999/verwerfen", exportAdmin, undefined, { "Content-Type": "text/plain" })).status).toBe(415);
+    });
+
+    it("trennt die Freigabe der Kommune von der Zustimmung der OSM-Gruppe", async () => {
+      const lies = (c: string | null) => ruf("GET", `/api/veroeffentlichung/${KOELN}`, c);
+      expect((await Promise.all([null, ohneRolle, andereKommune].map(lies))).map((r) => r.status)).toEqual([401, 403, 403]);
+      const { freigaben } = (await lies(verwaltung)).body;
+      const grab = freigaben.find((f: any) => f.featureType === "grab");
+      expect(grab).toMatchObject({ demodaten: true, darfKommune: true, darfOsm: false, kommune: { frei: true }, osm: { frei: false } });
+      expect(grab.osmAttribute.map((a: any) => a.tag)).toContain("ref");
+      expect((await lies(exportAdmin)).body.freigaben.find((f: any) => f.featureType === "grab")).toMatchObject({ darfKommune: false, darfOsm: true });
+
+      const aendere = (c: string, body: object) => ruf("PUT", `/api/veroeffentlichung/${KOELN}/grab`, c, { stand: grab.stand, ...body });
+      const osm = { frei: true, beleg: "https://forum.example", attribute: [] };
+      expect([(await aendere(verwaltung, { osm })).status, (await aendere(exportAdmin, { kommune: grab.kommune })).status, (await aendere(andereKommune, { kommune: grab.kommune })).status]).toEqual([403, 403, 403]);
+      expect((await aendere(exportAdmin, { osm })).body.error).toBe("DEMODATEN");
+      expect((await aendere(verwaltung, { kommune: grab.kommune, stand: "2026-01-01T00:00:00Z" })).body.error).toBe("INZWISCHEN_GEAENDERT");
+      expect((await lies(verwaltung)).body.freigaben).toEqual(freigaben);
+    });
+
+    it("lässt nur die eigene Verwaltung Objekte sperren", async () => {
+      const basis = `/api/sperrvermerke/${KOELN}/grab`;
+      const [{ id, nr }] = await q("SELECT p2d2_uuid::text AS id, grabnummer AS nr FROM p2d2_graeber JOIN wf_einheit_mitglieder m ON m.feature_id = p2d2_uuid WHERE m.einheit_id = $1 AND length(grabnummer) > 1 LIMIT 1", [klein.id]);
+      for (const c of [null, ohneRolle, andereKommune, exportAdmin]) expect((await ruf("PUT", `${basis}/${id}`, c, { attribute: null })).status).toBe(c ? 403 : 401);
+      const suche = await ruf("GET", `${basis}/suche?text=${encodeURIComponent(nr)}`, verwaltung);
+      expect(suche.body.objekte.length).toBeGreaterThan(0);
+      expect(JSON.stringify(suche.body)).not.toMatch(/gkey/i);
+
+      expect((await ruf("PUT", `${basis}/${id}`, verwaltung, { attribute: null, grund: "Test" })).body).toEqual({ offenerExport: null });
+      const [vermerk] = (await ruf("GET", basis, verwaltung)).body.sperrvermerke;
+      expect(vermerk).toMatchObject({ feature: id, attribute: null, grund: "Test", gesperrt: true });
+      expect((await ruf("DELETE", `${basis}/${id}`, verwaltung)).status).toBe(200);
+      expect((await ruf("GET", basis, verwaltung)).body.sperrvermerke.some((v: any) => v.feature === id)).toBe(false);
     });
   });
 });

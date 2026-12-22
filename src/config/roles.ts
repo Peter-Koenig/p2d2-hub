@@ -46,6 +46,15 @@ export const PERMISSIONS: Record<string, string[]> = {
 
   /** OSM-Export: Datei erzeugen, bestätigen, verwerfen (/api/export) */
   exportOsm: ["export_admin"],
+
+  /** Freigabe der Daten durch die Kommune, nur für die eigene (/api/veroeffentlichung) */
+  setPublicationRelease: ["verwaltung"],
+
+  /** Zustimmung der lokalen OSM-Gruppe erfassen (/api/veroeffentlichung) */
+  setOsmRelease: ["export_admin"],
+
+  /** Sperrvermerk setzen und aufheben, nur für die eigene Kommune (/api/sperrvermerke) */
+  setBlockNote: ["verwaltung"],
 };
 
 /**

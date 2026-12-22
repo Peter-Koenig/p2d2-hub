@@ -22,7 +22,7 @@ export const WARTEZEIT_S = 2;
 
 type Abbildung = readonly [status: number, code: string, message: string];
 
-const BELEGT: Abbildung = [503, "BELEGT", "Die Sitzung wird gerade gespeichert. Bitte kurz warten und erneut versuchen."];
+const BELEGT: Abbildung = [503, "BELEGT", "Die Daten sind gerade in Benutzung. Bitte kurz warten und erneut versuchen."];
 const INTERN: Abbildung = [500, "INTERN", "Interner Fehler. Bitte später erneut versuchen."];
 
 /** Fehlercodes des Datenmodells (Migrationen, LIESMICH „Fehlercodes“). */

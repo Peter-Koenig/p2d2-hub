@@ -76,6 +76,10 @@
       "types": "./dist/export/index.d.ts",
       "import": "./dist/export/index.js"
     },
+    "./veroeffentlichung": {
+      "types": "./dist/veroeffentlichung/index.d.ts",
+      "import": "./dist/veroeffentlichung/index.js"
+    },
     "./feed": {
       "types": "./dist/feed/index.d.ts",
       "import": "./dist/feed/index.js"

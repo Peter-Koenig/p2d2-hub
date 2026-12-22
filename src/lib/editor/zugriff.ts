@@ -6,6 +6,7 @@ import type { APIContext } from "astro";
 import { extractParams, verifySolution } from "altcha-lib";
 import { ALTCHA_HMAC_KEY, OIDC_ISSUER } from "astro:env/server";
 import type { Qs2Aufrufer } from "@p2d2/core/qs";
+import type { FreigabeRechte } from "@p2d2/core/veroeffentlichung";
 import { ApiFehler, akteurPerson, sha256Hex, type Aufrufer } from "@p2d2/core/sitzungen";
 import { hasPermission } from "../../config/roles";
 
@@ -30,6 +31,18 @@ export function leseQs2Aufrufer({ locals: { user, isAuthenticated } }: Pick<APIC
     darfAnkuendigen: darf("startQs2Period"),
     darfMelden: darf("reportQs2Defect"),
     entscheidetFuer: !darf("decideQs2Defect") ? [] : user.roles.includes("qs1_reviewer") ? "alle" : kommunenVon(user),
+  };
+}
+
+/** Rechte an Freigaben und Sperrvermerken einer Kommune; ohne Anmeldung 401. */
+export function leseVeroeffentlichung({ locals: { user, isAuthenticated } }: Pick<APIContext, "locals">, kommune: string): FreigabeRechte & { darfSperren: boolean } {
+  if (!isAuthenticated || user.isAnonymous) throw new ApiFehler(401, "NICHT_ANGEMELDET", "Bitte anmelden.");
+  const eigene = kommunenVon(user).some((w) => w.normalize("NFC") === kommune.normalize("NFC"));
+  return {
+    akteur: akteurPerson(OIDC_ISSUER, user.id),
+    darfKommune: eigene && hasPermission(user.roles, "setPublicationRelease"),
+    darfOsm: hasPermission(user.roles, "setOsmRelease"),
+    darfSperren: eigene && hasPermission(user.roles, "setBlockNote"),
   };
 }
 
