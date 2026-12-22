@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ERKLAERUNG_FASSUNG, pruefeErklaerung } from "@p2d2/core/erklaerung";
 import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
 import {
   ApiFehler, PRUEFPUNKTE, akteurAnonym, akteurPerson, entwurfKennungen, ladeEinheit, pruefeAttributwert, pruefeAuftrag, pruefeEntwurf,
@@ -263,5 +264,15 @@ describe("schliesseAb", () => {
 
   it("meldet Änderungen, die den Server nicht erreicht haben", async () => {
     await expect(schliesseAb(k, sitzung, { ...auftrag, letzteSeq: 4 })).rejects.toMatchObject({ status: 409, code: "ENTWURF_FEHLT" });
+  });
+});
+
+describe("pruefeErklaerung", () => {
+  it("nimmt die gültige Fassung aus Profil oder Anfrage, sonst nichts", () => {
+    expect(pruefeErklaerung(ERKLAERUNG_FASSUNG, undefined)).toEqual({ fassung: ERKLAERUNG_FASSUNG, herkunft: "profil" });
+    expect(pruefeErklaerung("2020-01", ERKLAERUNG_FASSUNG)).toEqual({ fassung: ERKLAERUNG_FASSUNG, herkunft: "sitzung" });
+    for (const anfrage of [undefined, null, true, "on", "2020-01"]) {
+      expect(fehlerVon(() => pruefeErklaerung(undefined, anfrage))).toMatchObject({ status: 422, code: "ERKLAERUNG_FEHLT" });
+    }
   });
 });

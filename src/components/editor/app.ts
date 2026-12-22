@@ -101,6 +101,7 @@ export class EditorApp {
           modus,
           basisVersion: Number(form.get("basisVersion")),
           altcha,
+          erklaerung: (form.get("erklaerung") as string | null) ?? undefined,
         });
       } catch (e) {
         const nr = e instanceof SitzungsFehler && e.code === "EINHEIT_BELEGT" ? Number(e.details.eigeneSitzung) : NaN;

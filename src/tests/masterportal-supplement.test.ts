@@ -524,9 +524,9 @@ describe("p2d2-editor-config.json ↔ services-p2d2.json", () => {
 
   // Die URL baut p2d2Selector aus diesen Werten (Vertrag in
   // masterportal-selector-request.test.ts gegen die frühere statische URL).
-  it("wfsBase, typeName und proxyPath der Stage de1 (Host über den Platzhalter GEOSERVER_URL)", () => {
+  it("wfsBase, typeName und proxyPath der Stage fv (Host über den Platzhalter GEOSERVER_URL)", () => {
     for (const [id, c] of layers) {
-      expect(c.wfsBase, id).toBe("GEOSERVER_URL/de1/ows");
+      expect(c.wfsBase, id).toBe("GEOSERVER_URL/fv/ows");
       expect(c.typeName, id).toBe("geo-containers");
       expect(c.proxyPath, id).toBe("/api/wfs-proxy");
     }

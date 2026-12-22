@@ -22,6 +22,8 @@ export interface OeffnenAuftrag {
   modus: Modus;
   basisVersion?: number;
   altcha?: string;
+  /** Fassung der bestätigten Beitragserklärung; entfällt, wenn sie im Profil steht */
+  erklaerung?: string;
 }
 
 export interface Abschluss {

@@ -1,14 +1,9 @@
 ---
-import { hasPermission } from "../config/roles";
+import { OIDC_ISSUER } from "astro:env/server";
+import { kontoAdresse, menuesFuer } from "@p2d2/core/menue";
 import { getUserSession } from "../lib/auth/session";
-import { qsRechte } from "../lib/qs";
 const userSession = getUserSession(Astro.locals);
-const canShowVerwaltung =
-    userSession.isAuthenticated && userSession.roles.includes("verwaltung");
-const canShowOsm =
-    userSession.isAuthenticated && userSession.roles.includes("osm");
-
-const { qs1, qs2 } = qsRechte(Astro);
+const kontoUrl = kontoAdresse(OIDC_ISSUER);
 
 const nav = [
     {
@@ -54,16 +49,14 @@ const nav = [
         ],
     },
     { name: "Kontakt", href: "/kontakt", key: "kontakt", ariaLabel: "Kontakt zu p2d2", explanation: "Kontakt zu p2d2" },
-    ...(canShowVerwaltung
-        ? [{ name: "Verwaltung", href: "/verwaltung", key: "verwaltung" }]
-        : []),
-    ...(qs1 || qs2
-        ? [{ name: "Prüfung", href: qs1 ? "/qs/1" : "/qs/2", bereich: "/qs/", key: "qs" }]
-        : []),
-    ...(hasPermission(userSession.roles, "exportOsm")
-        ? [{ name: "Export", href: "/export", key: "export" }]
-        : []),
-    ...(canShowOsm ? [{ name: "OSM", href: "/osm", key: "osm" }] : []),
+    // Verwaltung und OSM, dieselben Menüs wie im Masterportal
+    ...(userSession.isAuthenticated ? menuesFuer(userSession.roles) : []).map((m) => ({
+        name: m.name,
+        key: m.schluessel,
+        ariaLabel: m.name,
+        explanation: "",
+        children: m.punkte.map((p) => ({ name: p.name, href: p.pfad })),
+    })),
 ];
 
 const currentPath = Astro.url.pathname;
@@ -71,15 +64,15 @@ const currentPath = Astro.url.pathname;
 // Hilfsfunktion für aktive Links
 function isActive(item: {
     href?: string;
-    /** Weitere Seiten, auf denen der Eintrag aktiv ist */
-    bereich?: string;
     name: string;
     children?: { name: string; href: string }[];
 }) {
     if (!item.href) return false;
     return item.href === "/"
         ? currentPath === "/"
-        : currentPath.startsWith(item.bereich ?? item.href);
+        : currentPath === item.href ||
+              // „Übersicht“ gilt nicht für die Seiten darunter
+              (item.href !== "/verwaltung" && currentPath.startsWith(`${item.href}/`));
 }
 
 // userSession wurde bereits weiter oben definiert
@@ -137,11 +130,13 @@ const initials = userSession.isAuthenticated
             {
                 nav.map((item) => {
                     if (item.children) {
-                        // Dropdown-Menü für "Über …" – mit mouseenter/mouseleave für zuverlässiges Öffnen
+                        // Dropdown-Menü – mit mouseenter/mouseleave für zuverlässiges Öffnen
                         return (
-                            <li class="relative group" data-dropdown-wrapper="about">
+                            <li class="relative group" data-dropdown-wrapper={item.key}>
                                 <button
-                                    class="px-1 pb-1 text-gray-700 hover:text-gray-900 transition-colors duration-200"
+                                    class={`px-1 pb-1 transition-colors duration-200 ${
+                                        item.children.some(isActive) ? "text-green-700" : "text-gray-700 hover:text-gray-900"
+                                    }`}
                                     data-dropdown="true"
                                     aria-label={item.ariaLabel}
                                 >
@@ -156,14 +151,13 @@ const initials = userSession.isAuthenticated
                                     </span>
                                 )}
                                 <ul
-                                    id="dropdown-ueber"
                                     class="hidden absolute left-0 top-full pt-1 bg-green-50/90 backdrop-blur-md rounded-lg shadow-lg z-50 min-w-160px transition-all border border-green-200/50"
                                 >
                                     {item.children.map((child) => (
                                         <li>
                                             <a
                                                 href={child.href}
-                                                class={`block px-4 py-2 hover:bg-white/40 ${
+                                                class={`block px-4 py-2 whitespace-nowrap hover:bg-white/40 ${
                                                     isActive(child)
                                                         ? "text-green-700 font-semibold"
                                                         : "text-gray-900"
@@ -250,6 +244,16 @@ const initials = userSession.isAuthenticated
                             id="user-dropdown"
                             class="hidden absolute right-0 mt-2 w-40 bg-white rounded-md shadow-lg border border-gray-100 z-50"
                         >
+                            {kontoUrl && (
+                                <a
+                                    href={kontoUrl}
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+                                >
+                                    Konto verwalten
+                                </a>
+                            )}
                             <a
                                 href="/api/auth/logout"
                                 class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
@@ -424,6 +428,16 @@ const initials = userSession.isAuthenticated
                                             id="user-dropdown-mobile"
                                             class="hidden mt-2 w-full bg-white rounded-md shadow-lg border border-gray-100 z-50"
                                         >
+                                            {kontoUrl && (
+                                                <a
+                                                    href={kontoUrl}
+                                                    target="_blank"
+                                                    rel="noopener"
+                                                    class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+                                                >
+                                                    Konto verwalten
+                                                </a>
+                                            )}
                                             <a
                                                 href="/api/auth/logout"
                                                 class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
@@ -581,30 +595,19 @@ const initials = userSession.isAuthenticated
                 });
             });
 
-        // Dropdown handling – About-Menü
-        let aboutCloseTimeout = null;
-        const aboutWrapper = document.querySelector(
-            '[data-dropdown-wrapper="about"]',
-        );
-        const aboutMenu = document.getElementById("dropdown-ueber");
-
-        if (aboutWrapper && aboutMenu) {
-            aboutWrapper.addEventListener("mouseenter", () => {
-                if (aboutCloseTimeout) clearTimeout(aboutCloseTimeout);
-                aboutMenu.classList.remove("hidden");
+        // Dropdown handling – alle Menüs mit Unterpunkten
+        document.querySelectorAll("[data-dropdown-wrapper]").forEach((wrapper) => {
+            const menu = wrapper.querySelector("ul");
+            if (!menu) return;
+            let closeTimeout = null;
+            wrapper.addEventListener("mouseenter", () => {
+                if (closeTimeout) clearTimeout(closeTimeout);
+                document.querySelectorAll("[data-dropdown-wrapper] ul").forEach((m) => m.classList.toggle("hidden", m !== menu));
             });
-            aboutWrapper.addEventListener("mouseleave", () => {
-                aboutCloseTimeout = setTimeout(() => {
-                    aboutMenu.classList.add("hidden");
-                }, 200);
+            wrapper.addEventListener("mouseleave", () => {
+                closeTimeout = setTimeout(() => menu.classList.add("hidden"), 200);
             });
-            aboutMenu.addEventListener("mouseenter", () => {
-                if (aboutCloseTimeout) clearTimeout(aboutCloseTimeout);
-            });
-            aboutMenu.addEventListener("mouseleave", () => {
-                aboutMenu.classList.add("hidden");
-            });
-        }
+        });
 
         document
             .querySelectorAll("li.relative > button[data-dropdown]")
@@ -639,8 +642,8 @@ const initials = userSession.isAuthenticated
                 }
             });
 
-            // Schließen bei Klick auf "Abmelden"
-            userDropdown.querySelector("a")?.addEventListener("click", () => {
+            // Schließen bei Klick auf einen Eintrag
+            userDropdown.addEventListener("click", () => {
                 userDropdown.classList.add("hidden");
                 userDropdownBtn.setAttribute("aria-expanded", "false");
                 if (userDropdownArrow) {
@@ -676,20 +679,14 @@ const initials = userSession.isAuthenticated
                 }
             });
 
-            // Schließen bei Klick auf "Abmelden"
-            userDropdownMobile
-                .querySelector("a")
-                ?.addEventListener("click", () => {
-                    userDropdownMobile.classList.add("hidden");
-                    userDropdownBtnMobile.setAttribute(
-                        "aria-expanded",
-                        "false",
-                    );
-                    if (userDropdownArrowMobile) {
-                        userDropdownArrowMobile.style.transform =
-                            "rotate(0deg)";
-                    }
-                });
+            // Schließen bei Klick auf einen Eintrag
+            userDropdownMobile.addEventListener("click", () => {
+                userDropdownMobile.classList.add("hidden");
+                userDropdownBtnMobile.setAttribute("aria-expanded", "false");
+                if (userDropdownArrowMobile) {
+                    userDropdownArrowMobile.style.transform = "rotate(0deg)";
+                }
+            });
         }
 
         // Dropdown schließen bei Klick außerhalb

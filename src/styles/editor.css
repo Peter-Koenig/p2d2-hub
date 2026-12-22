@@ -15,7 +15,7 @@
 .ed-demo { padding: 0.125rem 0.5rem; border-radius: 0.25rem; background: #fef3c7; color: #78350f; font-size: 0.8125rem; }
 .ed-leer { margin: 4rem auto; padding: 0 1rem; max-width: 36rem; text-align: center; }
 .ed-leer h1 { font-size: 1.25rem; font-weight: 600; }
-.ed-leer a, .ed-dialog p a { color: #1d4ed8; text-decoration: underline; }
+.ed-leer a, .ed-dialog :is(p, label) a { color: #1d4ed8; text-decoration: underline; }
 
 /* Feste Höhe: Sonst wächst die Karte mit dem Formular und der Ausschnitt verschiebt sich */
 body:has(.ed-arbeitsbereich) { height: 100dvh; min-height: 0; overflow: hidden; }
@@ -63,6 +63,7 @@ body:has(.ed-arbeitsbereich) > main { min-height: 0; }
 .ed-feld > span { display: block; color: #475569; }
 .ed-feld :is(input, select, textarea) { width: 100%; padding: 0.375rem 0.5rem; border: 1px solid #94a3b8; border-radius: 0.25rem; background: #fff; font-size: 1rem; }
 .ed-haken { display: flex; gap: 0.5rem; align-items: baseline; margin-top: 0.5rem; font-size: 0.875rem; }
+.ed-erklaerung { margin-top: 1rem; }
 
 dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border-radius: 0.75rem; box-shadow: 0 20px 40px rgb(0 0 0 / 0.3); }
 .ed-dialog::backdrop { background: rgb(15 23 42 / 0.45); }

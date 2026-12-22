@@ -106,12 +106,15 @@ describe("addons/p2d2Selector: Registrierung und Menü", () => {
 describe("addons/p2d2Selector: Isolation", () => {
   it("enthält Einstieg, Komponente, Store, reine Module", () => {
     expect(files.map(rel).sort()).toEqual([
+      "components/P2d2Konto.vue",
       "components/P2d2Selector.vue",
       "index.js",
       "js/debug.js",
       "js/fit.js",
       "js/gebiete.js",
+      "js/konto.js",
       "js/layerControl.js",
+      "js/menue.js",
       "js/motion.js",
       "js/navigation.js",
       "js/runtime.js",

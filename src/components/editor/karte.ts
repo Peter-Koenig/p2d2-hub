@@ -282,7 +282,8 @@ export class EditorKarte {
       this.#aktiv.push(this.#modify);
     }
     if (this.#fangen && this.#werkzeug !== "drehen") {
-      this.#aktiv.push(new Snap({ source: this.#quelle }), new Snap({ source: this.#grenze }));
+      // Nicht an der Gebietsgrenze: Sie stammt aus OpenStreetMap, die Fachdaten bleiben davon frei
+      this.#aktiv.push(new Snap({ source: this.#quelle }));
     }
     for (const i of this.#aktiv) this.olMap.addInteraction(i);
   }

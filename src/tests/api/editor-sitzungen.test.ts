@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { solveChallenge } from "altcha-lib";
 import { DOMParser } from "@xmldom/xmldom";
 import postgres from "postgres";
+import { ERKLAERUNG_FASSUNG } from "@p2d2/core/erklaerung";
 import { PRUEFPUNKTE, ladeEinheit, type Kontext } from "@p2d2/core/sitzungen";
 import { applySessionCookie } from "../../lib/auth/session";
 
@@ -37,7 +38,7 @@ async function ruf(methode: string, pfad: string, cookie: string | null, body?: 
   return { status: r.status, body: /json/.test(r.headers.get("content-type") ?? "") ? JSON.parse(text) : text || null, headers: r.headers, ms: performance.now() - t };
 }
 
-async function anmelden(name: string, roles: string[], wpName: string): Promise<string> {
+async function anmelden(name: string, roles: string[], wpName: string, erklaerung?: string): Promise<string> {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const r = await applySessionCookie(new Response(null), {
     userId: `${AKTEUR}-${name}`,
@@ -46,6 +47,7 @@ async function anmelden(name: string, roles: string[], wpName: string): Promise<
     email: "test@example.org",
     roles,
     memberships: [{ type: "kommune", key: "test", role: "verwaltung", wp_name: wpName }],
+    erklaerung,
     expiresAt: Math.floor(Date.now() / 1000) + 3600,
   });
   log.mockRestore();
@@ -54,7 +56,7 @@ async function anmelden(name: string, roles: string[], wpName: string): Promise<
 
 const geoeffnet = new Set<number>();
 async function oeffnen(einheit: Einheit, cookie: string | null, extra: Record<string, unknown> = {}): Promise<Antwort> {
-  const r = await ruf("POST", "/api/editor/sessions", cookie, { klasse: einheit.klasse, einheit: einheit.id, modus: "geschuetzt", ...extra });
+  const r = await ruf("POST", "/api/editor/sessions", cookie, { klasse: einheit.klasse, einheit: einheit.id, modus: "geschuetzt", erklaerung: ERKLAERUNG_FASSUNG, ...extra });
   if (r.status === 201) geoeffnet.add(r.body.sessionId);
   return r;
 }
@@ -192,6 +194,29 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       id = r.body.sessionId;
       const [s] = await q("SELECT akteur, started_by FROM wf_sessions WHERE id = $1", [id]);
       expect(s).toEqual({ akteur: `${OIDC_ISSUER}#${AKTEUR}-verwaltung`, started_by: `${OIDC_ISSUER}#${AKTEUR}-verwaltung` });
+    });
+
+    it("verlangt die Beitragserklärung in gültiger Fassung, aus der Anfrage oder dem Profil", async () => {
+      const ohne = { erklaerung: undefined };
+      for (const extra of [ohne, { erklaerung: "2020-01" }, { erklaerung: true }]) {
+        const r = await oeffnen(rheinkassel, verwaltung, extra);
+        expect(r.status).toBe(422);
+        expect(r.body).toMatchObject({ error: "ERKLAERUNG_FEHLT", fassung: ERKLAERUNG_FASSUNG });
+      }
+      // Auch ohne Konto, und zwar vor der ALTCHA-Prüfung
+      expect((await oeffnen(klein, null, { modus: "offen", ...ohne })).body.error).toBe("ERKLAERUNG_FEHLT");
+      const [s] = await q("SELECT erklaerung_fassung, erklaerung_herkunft FROM wf_sessions WHERE id = $1", [id]);
+      expect(s).toEqual({ erklaerung_fassung: ERKLAERUNG_FASSUNG, erklaerung_herkunft: "sitzung" });
+
+      const rollen = ["verwaltung"];
+      const alt = await anmelden("profil", rollen, "de-Köln", "2020-01");
+      expect((await oeffnen(gross, alt, ohne)).body.error).toBe("ERKLAERUNG_FEHLT");
+      const mitProfil = await anmelden("profil", rollen, "de-Köln", ERKLAERUNG_FASSUNG);
+      const r = await oeffnen(gross, mitProfil, ohne);
+      expect(r.status).toBe(201);
+      const [p] = await q("SELECT erklaerung_fassung, erklaerung_herkunft FROM wf_sessions WHERE id = $1", [r.body.sessionId]);
+      expect(p).toEqual({ erklaerung_fassung: ERKLAERUNG_FASSUNG, erklaerung_herkunft: "profil" });
+      expect((await ruf("DELETE", pfad(r.body.sessionId), mitProfil)).status).toBeLessThan(300);
     });
 
     it("lehnt eine zweite Sitzung ab und nennt der eigenen Person ihre Sitzung", async () => {

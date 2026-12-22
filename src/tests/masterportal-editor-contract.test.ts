@@ -64,7 +64,7 @@ describe("buildEditorUrl ↔ Zielseite /feature-editor/[featureId]", () => {
     const page = read("src/pages/feature-editor/[featureId].astro");
     const gelesen = [...page.matchAll(/searchParams\.get\("([a-z_]+)"\)/g)].map((m) => m[1]);
     // Schutz gegen ein veraltetes Suchmuster
-    expect(gelesen).toEqual(["wp_name", "name"]);
+    expect(gelesen).toEqual(["wp_name", "extent", "container_type"]);
     const sp = parse(buildEditorUrl(GOLDEN_INPUT)).searchParams;
     for (const key of gelesen) {
       expect(sp.get(key), key).toBeTruthy();
@@ -210,10 +210,10 @@ describe("buildChildCheckUrl", () => {
   });
 
   // Frühere statische URL des Friedhofs-Layers in services-p2d2.json (bis der
-  // Layer dynamisch wurde, im Browser auf de1 geprüft). Dieselbe Zeichenkette
+  // Layer dynamisch wurde), hier mit dem Pfad der Stage fv. Dieselbe Zeichenkette
   // prüft masterportal-selector-request.test.ts für buildLayerUrl.
   const FORMER_LAYER_URL =
-    "/api/wfs-proxy?url=https%3A%2F%2Fgeoportal.udp.data-dna.eu%2Fgeoserver%2Fde1%2Fows%3Fservice%3DWFS" +
+    "/api/wfs-proxy?url=https%3A%2F%2Fgeoportal.udp.data-dna.eu%2Fgeoserver%2Ffv%2Fows%3Fservice%3DWFS" +
     "%26version%3D2.0.0%26request%3DGetFeature%26typeName%3Dgeo-containers%26outputFormat%3Dapplication%252Fjson" +
     "%26srsName%3DEPSG%253A4326%26CQL_FILTER%3Dwp_name%253D'de-K%25C3%25B6ln'%2520AND%2520container_type%253D'cemetery'" +
     "%2520AND%2520osm_admin_level%253D8";

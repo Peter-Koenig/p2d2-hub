@@ -1,27 +1,29 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// Erzeugtes Navigationsmodul des Add-ons p2d2Selector: aktuell, eigenständig, gleiches Verhalten wie die Quelle.
+// Erzeugte Module des Add-ons p2d2Selector: aktuell, eigenständig, gleiches Verhalten wie die Quelle.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { OUTPUT_FILE, SOURCE_FILE, buildModule } from "../../scripts/generate-masterportal-navigation.mjs";
+import { basename, join } from "node:path";
+import { MODULE, buildModule } from "../../scripts/generate-masterportal-navigation.mjs";
 import * as quelle from "../../packages/core/src/navigation";
 import * as erzeugt from "../../supplement/masterportal/addons/p2d2Selector/js/navigation.js";
 
-const generated = readFileSync(OUTPUT_FILE, "utf8");
+const ROOT = join(__dirname, "../..");
 
-describe("js/navigation.js (erzeugt)", () => {
-  it("entspricht packages/core/src/navigation/navigation.ts", () => {
-    expect(
-      generated === buildModule(readFileSync(SOURCE_FILE, "utf8")),
-      "veraltet, neu erzeugen: npm run generate:masterportal-navigation",
-    ).toBe(true);
+describe.each(MODULE.map((m) => [basename(m.ziel), m] as const))("js/%s (erzeugt)", (_, { quelle: datei, ziel }) => {
+  const generated = readFileSync(ziel, "utf8");
+
+  it("entspricht der Quelle in packages/core", () => {
+    expect(generated === buildModule(datei), "veraltet, neu erzeugen: npm run generate:masterportal-navigation").toBe(true);
   });
 
   it("ist als erzeugt gekennzeichnet und importiert nichts", () => {
     expect(generated).toContain("ERZEUGT, nicht ändern");
     expect(generated).not.toMatch(/^\s*import\b|\bimport\(|\brequire\(/m);
   });
+});
 
+describe("js/navigation.js (erzeugt)", () => {
   it("exportiert dieselben Funktionen und Werte", () => {
     expect(Object.keys(erzeugt).sort()).toEqual(Object.keys(quelle).sort());
   });
@@ -56,6 +58,6 @@ describe("js/navigation.js (erzeugt)", () => {
   });
 
   it("der Generator lehnt eine Quelle mit Importen ab", () => {
-    expect(() => buildModule('import { x } from "./y";\nexport const z = x;\n')).toThrow("darf nichts importieren");
+    expect(() => buildModule(join(ROOT, "packages/core/src/navigation/index.ts"))).toThrow("darf nichts importieren");
   });
 });

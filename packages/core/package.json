@@ -91,6 +91,14 @@
     "./navigation": {
       "types": "./dist/navigation/index.d.ts",
       "import": "./dist/navigation/index.js"
+    },
+    "./menue": {
+      "types": "./dist/menue/index.d.ts",
+      "import": "./dist/menue/index.js"
+    },
+    "./erklaerung": {
+      "types": "./dist/erklaerung/index.d.ts",
+      "import": "./dist/erklaerung/index.js"
     }
   },
   "scripts": {

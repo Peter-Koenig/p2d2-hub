@@ -4,6 +4,7 @@
 // p2d2: Editor für die Objekte einer Arbeitseinheit, für alle Feature-Klassen
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import "../../../../styles/editor.css";
+import { ERKLAERUNG_FASSUNG, ERKLAERUNG_LINKS } from "@p2d2/core/erklaerung";
 import { ApiFehler, PRUEFPUNKTE, pruefeVerwaltung } from "@p2d2/core/sitzungen";
 import { getUserSession } from "../../../../lib/auth/session";
 import { ladeEinheitAngaben, type EinheitAngaben } from "../../../../lib/editor/einheit";
@@ -122,7 +123,7 @@ const WERKZEUGE = [
           <label class="ed-feld"><span>Hintergrund</span><select id="ed-hintergrund"></select></label>
           <label class="ed-feld"><span>Überlagern mit</span><select id="ed-ueber"><option value="">–</option></select></label>
           <label class="ed-feld"><span>Deckkraft</span><input type="range" id="ed-deckkraft" min="10" max="90" value="50" disabled /></label>
-          {w?.fangen && <label class="ed-haken"><input type="checkbox" id="ed-fangen" checked />An Nachbarn und Grenze einrasten</label>}
+          {w?.fangen && <label class="ed-haken"><input type="checkbox" id="ed-fangen" checked />An Nachbarn einrasten</label>}
         </div>
       </aside>
 
@@ -170,6 +171,17 @@ const WERKZEUGE = [
               <option value="0">{einheit.versionen.length ? "Ursprünglicher Import" : "Import (noch keine Version)"}</option>
             </select>
           </label>
+          {Astro.locals.user.erklaerung !== ERKLAERUNG_FASSUNG && (
+            <label class="ed-haken ed-erklaerung">
+              <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} required autocomplete="off" />
+              <span>
+                Ich bin damit einverstanden, dass meine Änderungen nach der Veröffentlichung in{" "}
+                <a href={ERKLAERUNG_LINKS.osm} target="_blank" rel="noopener">OpenStreetMap</a> unter der{" "}
+                <a href={ERKLAERUNG_LINKS.odbl} target="_blank" rel="noopener">Open Database License (ODbL)</a> stehen.
+                Die Kommune erhält dieselben Änderungen für ihre Fachdaten unter ihrer eigenen Lizenz.
+              </span>
+            </label>
+          )}
           {pruefbar && <p class="ed-klein"><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
           {!geschuetzt && einheit.klasse.modi.includes("geschuetzt") && (
             <p class="ed-klein">

@@ -6,6 +6,7 @@
 // Regeln, Sperren und Protokoll liegen in der Datenbank (Migrationen 006–008);
 // hier stehen nur Aufrufe und lesende Abfragen. Fachdaten werden
 // ausschließlich über WFS-T geschrieben.
+import type { Erklaerung } from "../erklaerung";
 import type { DbClient } from "../db/types";
 import { findeKlasse, klassenObjekte, type AttributBeschreibung, type FeatureKlasse, type Modus } from "../klassen";
 import type { Geometrie } from "../wfst/gml";
@@ -131,6 +132,7 @@ export interface OeffnenParameter {
   basisVersion: number | null;
   akteur: string;
   inhaberHash: string;
+  erklaerung: Erklaerung;
 }
 
 export async function oeffneSitzung(k: Kontext, p: OeffnenParameter, aufrufer: Aufrufer): Promise<Sitzung> {
@@ -158,13 +160,13 @@ export async function oeffneSitzung(k: Kontext, p: OeffnenParameter, aufrufer: A
         p.inhaberHash,
         p.basisVersion,
       ]);
-      if (p.modus === "offen" && aufrufer.person) {
+      await tx.unsafe(`UPDATE ${tab(k, "wf_sessions")} SET erklaerung_fassung = $2, erklaerung_herkunft = $3, person_hash = $4 WHERE id = $1`, [
+        r.id,
+        p.erklaerung.fassung,
+        p.erklaerung.herkunft,
         // Nur zum Wiedererkennen in der QS-1, siehe Migration 012
-        await tx.unsafe(`UPDATE ${tab(k, "wf_sessions")} SET person_hash = $2 WHERE id = $1`, [
-          r.id,
-          await sha256Hex(`${aufrufer.person.akteur}|${p.inhaberHash}`),
-        ]);
-      }
+        p.modus === "offen" && aufrufer.person ? await sha256Hex(`${aufrufer.person.akteur}|${p.inhaberHash}`) : null,
+      ]);
       return Number(r.id);
     });
     return await ladeSitzung(k, id);

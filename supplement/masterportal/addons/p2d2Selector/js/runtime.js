@@ -47,6 +47,11 @@ export default {
     // Wie die Kommunen-Animation des Standalone (src/components/MapCanvas.astro).
     focusDurationMs: 300,
     fetch: (url, options) => window.fetch(url, options),
+    // Client, dessen Rollen die Menüs bestimmen (addon_25_iam.sh, ADDON_IAM_CLIENT_ID)
+    rollenClient: "p2d2",
+    // Config ist eine globale Konstante aus config.js, keine Eigenschaft von window
+    anmeldeEndpunkt: () => typeof Config === "undefined" ? null : Config.login?.oidcAuthorizationEndpoint ?? null,
+    neuLaden: () => window.location.reload(),
     getMap: () => window.mapCollection?.getMap("2D") ?? null,
     transform,
     transformExtent,

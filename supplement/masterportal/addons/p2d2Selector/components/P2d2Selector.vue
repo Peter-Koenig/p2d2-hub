@@ -2,7 +2,8 @@
 SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 SPDX-License-Identifier: EUPL-1.2
 p2d2: Werkzeugseite der Auswahl (Kommune, Kategorie) als Bildkacheln wie auf der
-Standalone-Startseite (KommunenGrid.astro, Kategorien.astro). Nur Anzeige und
+Standalone-Startseite (KommunenGrid.astro, Kategorien.astro); darüber Konto und
+Bereiche nach der Anmeldung (P2d2Konto.vue). Nur Anzeige und
 Klicks; Logik in js/ und store/actionsP2d2Selector.js.
 Bilder: Feld image der Auswahl-Datei (Generator, resources/img/p2d2/); fehlt es
 oder lädt es nicht, bleibt der dunkle Hintergrund der Kachel.
@@ -11,9 +12,11 @@ Hinweise nur bei Laden, Fehler und „keine Objekte“ (layerNoticeKey).
 <script>
 import {mapActions, mapGetters} from "vuex";
 import {layerNoticeKey} from "../js/selection.js";
+import P2d2Konto from "./P2d2Konto.vue";
 
 export default {
     name: "P2d2Selector",
+    components: {P2d2Konto},
     data () {
         return {
             // Bildpfade, die nicht geladen werden konnten (Rückfall auf den Hintergrund).
@@ -71,6 +74,8 @@ export default {
         id="p2d2-selector"
         class="d-flex flex-column gap-3"
     >
+        <P2d2Konto />
+
         <p
             v-if="stageStatus === 'error'"
             class="small text-danger mb-0"

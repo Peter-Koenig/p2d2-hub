@@ -14,6 +14,7 @@ declare namespace App {
       isAnonymous: boolean;
       memberships?: import("./lib/auth/metadata-parser").Membership[];
       preferences?: import("./lib/auth/metadata-parser").UserPreferences;
+      erklaerung?: string;
     };
     isAuthenticated: boolean;
     idTokenClaims?: Record<string, unknown>;

@@ -9,7 +9,8 @@
  *   - Keycloak (nested, Klartext):
  *       user_metadata.p2d2 = {
  *         memberships:  [ { type, key, role, wp_name }, ... ],
- *         preferences:  { default_topic_key, home_kommune_slug, home_region_key }
+ *         preferences:  { default_topic_key, home_kommune_slug, home_region_key },
+ *         beitragserklaerung: "2026-12"
  *       }
  *   - Zitadel (flach/legacy, Base64):
  *       Schlüssel "p2d2.memberships" und "p2d2.preferences.*"
@@ -50,6 +51,8 @@ export interface UserPreferences {
 export interface ParsedMetadata {
   memberships: Membership[];
   preferences: UserPreferences;
+  /** Fassung der bestätigten Beitragserklärung (nur Keycloak) */
+  erklaerung?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,6 +354,7 @@ export function parseMetadata(
       memberships:
         nestedMemberships.length > 0 ? nestedMemberships : legacyMemberships,
       preferences: mergePreferences(nestedPreferences, legacyPreferences),
+      erklaerung: safeString(nested["beitragserklaerung"], 20) ?? undefined,
     };
   } catch {
     // Äußerster Sicherheitsnetz – sollte nie ausgelöst werden,

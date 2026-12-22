@@ -2,6 +2,13 @@
     "modules": {
         "p2d2Selector": {
             "name": "Public-Public Data-DNA",
+            "konto": {
+                "titel": "Account",
+                "abgemeldet": "Not signed in",
+                "anmelden": "Sign in",
+                "verwalten": "Manage account",
+                "abmelden": "Sign out"
+            },
             "kommunen": "Municipality",
             "kategorien": "Category",
             "gebiete": "Areas",

@@ -3,7 +3,8 @@
 //
 // POST /api/editor/sessions – Sitzung für eine Arbeitseinheit öffnen
 //
-// Body: { klasse, einheit, modus: "offen" | "geschuetzt", basisVersion?, altcha? }
+// Body: { klasse, einheit, modus: "offen" | "geschuetzt", basisVersion?, altcha?, erklaerung? }
+// Beide Modi: Beitragserklärung in gültiger Fassung, aus dem Profil oder als `erklaerung`.
 // Offener Modus: Freigabe der Kommune, ALTCHA-Lösung, Inhaberschaft über ein
 // Token im Cookie.
 // Geschützter Modus: Anmeldung, Rolle und Mitgliedschaft in der Kommune.
@@ -17,6 +18,7 @@ import {
   pruefeVerwaltung,
   sha256Hex,
 } from "@p2d2/core/sitzungen";
+import { pruefeErklaerung } from "@p2d2/core/erklaerung";
 import { modusSchema } from "@p2d2/core/klassen";
 import { json, leseJson, protokolliere, route, sitzungAlsJson } from "../../../../lib/editor/route";
 import { leseAufrufer, pruefeAltcha, setzeToken } from "../../../../lib/editor/zugriff";
@@ -33,22 +35,17 @@ export const POST = route(async (ctx, k) => {
 
   const { klasse, wpName } = await ladeEinheit(k, body.klasse, body.einheit, modus.data);
   const aufrufer = await leseAufrufer(ctx, "openSession");
-  let akteur: string;
-  let inhaberHash: string;
-  if (modus.data === "geschuetzt") {
-    akteur = pruefeVerwaltung(aufrufer, wpName);
-    inhaberHash = await sha256Hex(akteur);
-  } else {
-    await pruefeAltcha(body.altcha);
-    inhaberHash = await setzeToken(ctx);
-    akteur = akteurAnonym(inhaberHash);
-  }
+  const verwaltung = modus.data === "geschuetzt" ? pruefeVerwaltung(aufrufer, wpName) : null;
+  const erklaerung = pruefeErklaerung(ctx.locals.user.erklaerung, body.erklaerung);
+  if (!verwaltung) await pruefeAltcha(body.altcha);
+  const inhaberHash = verwaltung ? await sha256Hex(verwaltung) : await setzeToken(ctx);
+  const akteur = verwaltung ?? akteurAnonym(inhaberHash);
 
   const einheitId = body.einheit;
   const oeffne = () =>
     oeffneSitzung(
       k,
-      { featureType: klasse.featureType, einheitId, modus: modus.data, basisVersion, akteur, inhaberHash },
+      { featureType: klasse.featureType, einheitId, modus: modus.data, basisVersion, akteur, inhaberHash, erklaerung },
       { ...aufrufer, tokenHash: modus.data === "offen" ? inhaberHash : aufrufer.tokenHash },
     );
   const s = await oeffne().catch(async (e) => {

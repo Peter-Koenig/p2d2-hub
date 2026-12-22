@@ -36,7 +36,7 @@ supplement/masterportal/
 │   ├── p2d2Crs/            # Projektions-Switch (Werkzeug-Menü)
 │   │   ├── index.js, components/, store/, locales/
 │   │   └── js/             # utm, viewSwap, runtime
-│   └── p2d2Selector/       # Auswahl Kommune/Kategorie, dynamischer Layer, Zoom (Hauptmenü)
+│   └── p2d2Selector/       # Konto, Verwaltung und OSM, Auswahl Kommune/Kategorie, dynamischer Layer (Hauptmenü)
 │       ├── index.js, components/, store/, locales/
 │       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime,
 │                           # gebiete, navigation (generiert aus packages/core/src/navigation)
@@ -116,13 +116,14 @@ ersetzt:
 | Datei | Schlüssel | Wert in der Datei | ausgeliefert (Beispiel `ADDON_DOMAIN=udp.projekte-koenig.eu`) |
 |---|---|---|---|
 | `services-p2d2.json` | `p2d2-osm.url` | `MAPSERVER-URL/service` | `https://geoportal.udp.projekte-koenig.eu/mapserver/service` |
-| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/de1/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/de1/ows` |
+| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/fv/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/fv/ows` |
 
 - `MAPSERVER_URL` und `GEOSERVER_URL` leitet `05-masterportal-env.envsh` im
   Installer aus `PORTAL_BACKEND_ORIGIN` ab (`https://geoportal.${ADDON_DOMAIN}`,
   ConfigMap `masterportal-<stage>-config`). Es gibt keine neue
   Betreibervariable.
-- Der Stage-Pfad (`de1`) steht in der Datei; er ist je Stage-Branch richtig.
+- Der Stage-Pfad (hier `fv`) steht in der Datei; er ist je Stage-Branch richtig
+  und bei einem Merge in einen anderen Stage-Branch dort zu behalten.
 - **Voraussetzung im Installer:** Das nginx ersetzt die Platzhalter bisher nur
   in den Backend-Dateien. Für diese beiden Dateien braucht es eine eigene
   `location` mit `sub_filter` (Vorschlag im Bericht zu Turn 028). Ohne sie
@@ -410,6 +411,22 @@ Data-DNA“) mit zwei Kachelmatrizen (Kommunen, Kategorien) aus
 dieselbe Kachel hebt die Auswahl auf. Vuex-Modul `Modules/P2d2Selector`, kein
 `hasMouseMapInteractions` (sonst sperrt die Klickprüfung des
 `p2d2FeatureEditor`).
+
+#### Konto, Verwaltung und OSM
+
+Über den Kacheln steht das Konto (`components/P2d2Konto.vue`):
+
+- Anmelden öffnet das Login-Werkzeug des Portals, Abmelden wirkt wie dort.
+  „Konto verwalten“ führt zur Kontoseite von Keycloak; die Adresse folgt aus
+  `Config.login.oidcAuthorizationEndpoint`.
+- Mitglieder der Gruppen `verwaltung` und `osm` sehen je ein aufklappbares Menü.
+  Die Rollen stehen im Access-Token der Portal-Anmeldung
+  (`resource_access.p2d2.roles`, `js/konto.js`). Das ist nur Anzeige: Rechte
+  prüft die Anwendung.
+- Die Punkte kommen aus `packages/core/src/menue/menue.ts` wie in der Kopfzeile
+  der Anwendung; `js/menue.js` wird daraus erzeugt
+  (`npm run generate:masterportal-navigation`). Sie öffnen einen neuen Tab, die
+  bestehende Anmeldung gilt dort weiter.
 
 #### Darstellung
 

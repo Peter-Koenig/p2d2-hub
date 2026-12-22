@@ -147,6 +147,7 @@ export const GET: APIRoute = async ({ request, redirect }) => {
       )
         ? { preferences: parsedMetadata.preferences }
         : {}),
+      erklaerung: parsedMetadata.erklaerung,
       expiresAt: now + (tokenResponse.expires_in ?? 3600),
     };
 

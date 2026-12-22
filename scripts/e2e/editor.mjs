@@ -35,6 +35,8 @@ async function seite(ctx, pfad) {
   p.on("response", (r) => r.url().includes("/api/editor") && p.rufe.push(`${r.request().method()} ${r.url().split("/sessions")[1] || "/"} ${r.status()}`));
   await p.goto(BASIS + pfad, { waitUntil: "load" });
   await p.waitForSelector("#ed-start[open]");
+  const erklaerung = p.locator("#ed-start [name=erklaerung]");
+  if (await erklaerung.count()) await erklaerung.check();
   return p;
 }
 const starte = async (p) => { await p.click("#ed-start-knopf"); await p.waitForSelector("#ed-arbeitsbereich[data-offen]", { timeout: 30000 }); await p.waitForTimeout(400); };
@@ -58,6 +60,9 @@ async function gruppe(name, fn) { try { await fn(); } catch (e) { pruefe(name, f
 const offen = gruppe("offener Modus", async () => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   let p = await seite(ctx, GRAEBER);
+  await p.uncheck("#ed-start [name=erklaerung]"); await p.click("#ed-start-knopf"); await p.waitForTimeout(500);
+  pruefe("Ohne Beitragserklärung beginnt keine Sitzung", p.rufe.length === 0 && await p.locator("#ed-start[open]").count() === 1, p.rufe.join(" "));
+  await p.check("#ed-start [name=erklaerung]");
   await starte(p);
   let f = await pixel(p);
   await p.mouse.click(f.x, f.y); await p.waitForTimeout(350);
