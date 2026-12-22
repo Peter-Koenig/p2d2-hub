@@ -74,9 +74,9 @@ const klasseOder404 = (featureType: string): FeatureKlasse => {
 export async function ladeSitzung(k: Kontext, id: number): Promise<Sitzung> {
   const [s] = await abfrage(
     k,
-    `SELECT id, feature_type, einheit_id, modus, akteur, inhaber_hash, wpname, state, basis_version_nr, letzte_seq, expires_at,
-            coalesce((abschluss->>'seit')::timestamptz > now() - interval '${ABSCHLUSS_FRIST}', false) AS abschluss_laeuft
-       FROM ${tab(k, "wf_sessions")} WHERE id = $1 AND einheit_id IS NOT NULL`,
+    `SELECT s.id, s.feature_type, s.einheit_id, s.modus, s.akteur, s.inhaber_hash, k.wp_name, s.state, s.basis_version_nr, s.letzte_seq, s.expires_at,
+            coalesce((s.abschluss->>'seit')::timestamptz > now() - interval '${ABSCHLUSS_FRIST}', false) AS abschluss_laeuft
+       FROM ${tab(k, "wf_sessions")} s JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = s.kommune_id WHERE s.id = $1`,
     [id],
   );
   if (!s) throw new ApiFehler(404, "SITZUNG_UNBEKANNT", "Diese Sitzung gibt es nicht.");
@@ -87,7 +87,7 @@ export async function ladeSitzung(k: Kontext, id: number): Promise<Sitzung> {
     modus: s.modus,
     akteur: s.akteur,
     inhaberHash: s.inhaber_hash,
-    wpName: s.wpname,
+    wpName: s.wp_name,
     zustand: s.state,
     basisVersion: s.basis_version_nr,
     letzteSeq: s.letzte_seq,
