@@ -163,9 +163,10 @@ export class PruefApp {
     box.append(...f.hinweise.map((h) => element("p", { class: "ed-hinweis" }, h.text)));
     if (f.geaendert.geometrie) {
       const { flaecheAltM2: alt, flaecheNeuM2: neu, verschiebungM } = f.masse;
+      const prozent = alt && neu !== null ? Math.round((neu / alt - 1) * 100) : 0;
       const teile = [
         verschiebungM === null ? "" : `um ${zahl(verschiebungM, verschiebungM < 10 ? 2 : 0)} m verschoben`,
-        alt === null || neu === null ? "" : `Fläche ${zahl(alt, 2)} m² → ${zahl(neu, 2)} m²${alt > 0 ? ` (${neu < alt ? "" : "+"}${zahl((neu / alt - 1) * 100, 0)} %)` : ""}`,
+        prozent ? `Fläche ${zahl(alt!, 2)} m² → ${zahl(neu!, 2)} m² (${prozent > 0 ? "+" : ""}${zahl(prozent, 0)} %)` : neu === null ? "" : `Fläche unverändert ${zahl(neu, 2)} m²`,
       ].filter(Boolean);
       box.append(element("p", {}, teile.join(", ") || "Lage oder Form geändert"));
     }

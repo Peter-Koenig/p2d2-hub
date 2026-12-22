@@ -52,7 +52,18 @@ export class PruefKarte {
       alt.setId(f.id);
       this.#alt.addFeature(alt);
     }
-    this.#umgebung.addFeatures(ansicht.unveraendert.map((u) => feature(u.geometrie, { anzahl: u.anzahl })));
+    // Im Stapel liegen Objekte verschiedener Form um denselben Mittelpunkt; die Summe steht am ersten
+    const stapel = new Map<string, Feature<OlGeometrie>>();
+    for (const u of ansicht.unveraendert) {
+      const f = feature(u.geometrie, { anzahl: u.anzahl });
+      const mitte = getCenter(f.getGeometry()!.getExtent()).map((x) => x.toFixed(2)).join(" ");
+      const erstes = stapel.get(mitte);
+      if (erstes) {
+        erstes.set("anzahl", erstes.get("anzahl") + u.anzahl);
+        f.set("anzahl", 0);
+      } else stapel.set(mitte, f);
+      this.#umgebung.addFeature(f);
+    }
     if (ansicht.grenze) this.#grenze.addFeature(feature(ansicht.grenze));
 
     this.hintergruende = hintergruende(ansicht.ausdehnung, projektion, klasse.thema);
