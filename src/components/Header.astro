@@ -1,4 +1,5 @@
 ---
+import { hasPermission } from "../config/roles";
 import { getUserSession } from "../lib/auth/session";
 const userSession = getUserSession(Astro.locals);
 const canShowVerwaltung =
@@ -52,6 +53,9 @@ const nav = [
     { name: "Kontakt", href: "/kontakt", key: "kontakt", ariaLabel: "Kontakt zu p2d2", explanation: "Kontakt zu p2d2" },
     ...(canShowVerwaltung
         ? [{ name: "Verwaltung", href: "/verwaltung", key: "verwaltung" }]
+        : []),
+    ...(hasPermission(userSession.roles, "decideQs1")
+        ? [{ name: "Prüfung", href: "/qs/1", key: "qs1" }]
         : []),
     ...(canShowOsm ? [{ name: "OSM", href: "/osm", key: "osm" }] : []),
 ];

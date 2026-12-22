@@ -46,10 +46,13 @@ export interface KartenOptionen {
   beiAuswahl: (ids: string[]) => void;
 }
 
-const FARBE = { normal: "#1d4ed8", geaendert: "#c2410c", auswahl: "#be185d", pruefen: "#b91c1c", grenze: "#334155" };
+export const FARBE = { normal: "#1d4ed8", geaendert: "#c2410c", auswahl: "#be185d", pruefen: "#b91c1c", grenze: "#334155" };
 /** Ab dieser Auflösung (Meter je Pixel) stehen Bezeichnungen in der Karte. */
 const BESCHRIFTUNG_AB = 0.15;
-const GRENZE_STIL = new Style({ stroke: new Stroke({ color: FARBE.grenze, width: 2, lineDash: [8, 6] }) });
+export const GRENZE_STIL = new Style({ stroke: new Stroke({ color: FARBE.grenze, width: 2, lineDash: [8, 6] }) });
+
+export const kartenAnsicht = (projektion: string) =>
+  new View({ projection: projektion, ...(isUtmProjection(projektion) ? { resolutions: calculateUtmResolutions() } : { maxZoom: 24 }) });
 
 export class EditorKarte {
   readonly olMap: OlMap;
@@ -103,10 +106,7 @@ export class EditorKarte {
         }),
       ],
       interactions: standardInteraktionen({ altShiftDragRotate: false, pinchRotate: false, doubleClickZoom: false }),
-      view: new View({
-        projection: o.projektion,
-        ...(isUtmProjection(o.projektion) ? { resolutions: calculateUtmResolutions() } : { maxZoom: 24 }),
-      }),
+      view: kartenAnsicht(o.projektion),
     });
     this.olMap.addInteraction(this.#auswahl);
     this.olMap.getView().fit(transformExtent(o.ausdehnung, "EPSG:4326", o.projektion), { padding: [40, 40, 40, 40] });
@@ -361,7 +361,8 @@ export class EditorKarte {
   }
 }
 
-function nachfolger(ids: readonly string[], id: string | null): string | null {
+/** Nächste Kennung nach `id`, reihum; ohne `id` die erste */
+export function nachfolger(ids: readonly string[], id: string | null): string | null {
   return ids[(id === null ? 0 : ids.indexOf(id) + 1) % ids.length] ?? null;
 }
 

@@ -5,12 +5,13 @@
 import BaseLayout from "../../../../layouts/BaseLayout.astro";
 import "../../../../styles/editor.css";
 import { ApiFehler, PRUEFPUNKTE, pruefeVerwaltung } from "@p2d2/core/sitzungen";
+import { getUserSession } from "../../../../lib/auth/session";
 import { ladeEinheitAngaben, type EinheitAngaben } from "../../../../lib/editor/einheit";
 import { protokolliere } from "../../../../lib/editor/route";
 import { leseKontext } from "../../../../lib/editor/umgebung";
 import { leseAufrufer } from "../../../../lib/editor/zugriff";
 import { getAllKommunen } from "../../../../utils/kommune-utils";
-import { ZUSTAND_TEXT } from "../../../../lib/editor/texte";
+import { PRUEFPUNKT_TEXT, ZUSTAND_TEXT } from "../../../../lib/editor/texte";
 import type { EditorDaten } from "../../../../components/editor/app";
 
 const { thema = "", featureType = "", einheitId = "" } = Astro.params;
@@ -49,6 +50,7 @@ const daten: EditorDaten | null = einheit && {
   projektion: kommune?.map?.projection ?? "EPSG:3857",
   grenze: einheit.grenze,
   ausdehnung: einheit.ausdehnung,
+  maengel: einheit.maengel,
 };
 const datum = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
 const HERKUNFT = { abschluss: "", timeout: "nach Ablauf gesichert", ruecksetzen: "zurückgesetzt" };
@@ -59,6 +61,7 @@ const PRUEFTEXT: Record<(typeof PRUEFPUNKTE)[number], string> = {
   vollstaendig: "Alle Objekte der Arbeitseinheit sind bearbeitet.",
   attribute: "Die Angaben zu den Objekten sind geprüft.",
 };
+const pruefbar = getUserSession(Astro.locals).isAuthenticated && ["qs1_ausstehend", "gesperrt"].includes(einheit?.zustand ?? "");
 const w = einheit?.klasse.werkzeuge;
 const WERKZEUGE = [
   { id: "auswahl", zeichen: "➤", label: "Auswählen", taste: "s", da: true },
@@ -136,6 +139,18 @@ const WERKZEUGE = [
         <form id="ed-start-form">
           <h2 id="ed-start-titel">{einheit.bezeichnung} bearbeiten</h2>
           <p>{einheit.anzahl} Objekte, Zustand: {ZUSTAND_TEXT[einheit.zustand] ?? einheit.zustand}</p>
+          {pruefbar && <p><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
+          {einheit.maengel.length > 0 && (
+            <div class="ed-hinweis">
+              <p>{einheit.maengel.length === 1 ? "Die Prüfung hat 1 Mangel gefunden:" : `Die Prüfung hat ${einheit.maengel.length} Mängel gefunden:`}</p>
+              <ul class="ed-maengel">
+                {einheit.maengel.map((m) => (
+                  <li>{m.feature === null ? "Ganze Arbeitseinheit" : "Einzelnes Objekt"}, {PRUEFPUNKT_TEXT[m.punkt].kurz}: {m.beschreibung}</li>
+                ))}
+              </ul>
+              {einheit.maengel.some((m) => m.feature !== null) && <p class="ed-klein">Betroffene Objekte sind in der Objektliste gekennzeichnet.</p>}
+            </div>
+          )}
           {geschuetzt && offen ? (
             <fieldset>
               <legend>Bearbeiten als</legend>

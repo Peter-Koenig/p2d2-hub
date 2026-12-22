@@ -62,6 +62,38 @@ export class SitzungsFehler extends Error {
   }
 }
 
+/** Ruft eine JSON-Route auf; jeder Fehler kommt als `SitzungsFehler`. */
+export async function rufeApi<T>(
+  methode: string,
+  url: string,
+  body?: unknown,
+  optionen: RequestInit = {},
+  hole: typeof fetch = (...a) => fetch(...a),
+): Promise<T> {
+  let antwort: Response;
+  try {
+    antwort = await hole(url, {
+      method: methode,
+      credentials: "same-origin",
+      // Auch ohne Body: Sonst weist die Herkunftsprüfung des Servers den Aufruf ab
+      ...(methode === "GET" ? {} : { headers: { "Content-Type": "application/json" } }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...optionen,
+    });
+  } catch {
+    throw new SitzungsFehler(0, "NETZ", "Der Server ist nicht erreichbar.");
+  }
+  const inhalt = antwort.status === 204 ? null : await antwort.json().catch(() => null);
+  if (antwort.ok) return inhalt as T;
+  const { error, message, ...details } = (inhalt ?? {}) as Record<string, unknown>;
+  throw new SitzungsFehler(
+    antwort.status,
+    typeof error === "string" ? error : "UNBEKANNT",
+    typeof message === "string" ? message : `Der Server hat mit Status ${antwort.status} geantwortet.`,
+    details,
+  );
+}
+
 const alsEntwurf = (f: EditorFeature, bearbeitbar: readonly string[]) => ({
   id: f.id,
   seq: f.seq,
@@ -74,32 +106,11 @@ const alsEntwurf = (f: EditorFeature, bearbeitbar: readonly string[]) => ({
 export class SitzungsClient {
   constructor(
     private readonly basis = "/api/editor",
-    private readonly hole: typeof fetch = (...a) => fetch(...a),
+    private readonly hole?: typeof fetch,
   ) {}
 
-  async #rufe<T>(methode: string, pfad: string, body?: unknown, optionen: RequestInit = {}): Promise<T> {
-    let antwort: Response;
-    try {
-      antwort = await this.hole(`${this.basis}${pfad}`, {
-        method: methode,
-        credentials: "same-origin",
-        // Auch ohne Body: Sonst weist die Herkunftsprüfung des Servers den Aufruf ab
-        ...(methode === "GET" ? {} : { headers: { "Content-Type": "application/json" } }),
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        ...optionen,
-      });
-    } catch {
-      throw new SitzungsFehler(0, "NETZ", "Der Server ist nicht erreichbar.");
-    }
-    const inhalt = antwort.status === 204 ? null : await antwort.json().catch(() => null);
-    if (antwort.ok) return inhalt as T;
-    const { error, message, ...details } = (inhalt ?? {}) as Record<string, unknown>;
-    throw new SitzungsFehler(
-      antwort.status,
-      typeof error === "string" ? error : "UNBEKANNT",
-      typeof message === "string" ? message : `Der Server hat mit Status ${antwort.status} geantwortet.`,
-      details,
-    );
+  #rufe<T>(methode: string, pfad: string, body?: unknown, optionen: RequestInit = {}): Promise<T> {
+    return rufeApi(methode, `${this.basis}${pfad}`, body, optionen, this.hole);
   }
 
   oeffne(a: OeffnenAuftrag): Promise<SitzungsStand & { mitglieder: string[] }> {
