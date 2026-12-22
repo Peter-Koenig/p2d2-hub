@@ -17,6 +17,7 @@ export function klassenZeile(eingabe: FeatureKlasse) {
     thema: k.thema,
     version: k.version,
     label: k.label,
+    label_mehrzahl: k.labelMehrzahl,
     tabelle: objekte.tabelle,
     fk_spalte: objekte.fkSpalte,
     geometrie: k.geometrie,
@@ -40,7 +41,7 @@ export function klassenZeile(eingabe: FeatureKlasse) {
 export function klassenSql(klassen: FeatureKlasse[]): string {
   const zeilen = klassen.map((k) => {
     const z = klassenZeile(k);
-    return `  (${text(z.feature_type)}, ${text(z.thema)}, ${z.version}, ${text(z.label)}, ${text(z.tabelle)}, ${text(z.fk_spalte)}, ${text(z.geometrie)},
+    return `  (${text(z.feature_type)}, ${text(z.thema)}, ${z.version}, ${text(z.label)}, ${text(z.label_mehrzahl)}, ${text(z.tabelle)}, ${text(z.fk_spalte)}, ${text(z.geometrie)},
    ${json(z.einheit)},
    ARRAY[${z.modi.map(text).join(", ")}],
    ${json(z.werkzeuge)},
@@ -49,11 +50,11 @@ export function klassenSql(klassen: FeatureKlasse[]): string {
    ${z.osm === null ? "NULL" : json(z.osm)})`;
   });
   return `INSERT INTO wf_klassen
-  (feature_type, thema, version, label, tabelle, fk_spalte, geometrie, einheit, modi, werkzeuge, pruefung, attribute, osm)
+  (feature_type, thema, version, label, label_mehrzahl, tabelle, fk_spalte, geometrie, einheit, modi, werkzeuge, pruefung, attribute, osm)
 VALUES
 ${zeilen.join(",\n")}
 ON CONFLICT (feature_type) DO UPDATE SET
-  thema = excluded.thema, version = excluded.version, label = excluded.label,
+  thema = excluded.thema, version = excluded.version, label = excluded.label, label_mehrzahl = excluded.label_mehrzahl,
   einheit = excluded.einheit, modi = excluded.modi, werkzeuge = excluded.werkzeuge,
   pruefung = excluded.pruefung, attribute = excluded.attribute, osm = excluded.osm
 WHERE wf_klassen.version < excluded.version;

@@ -22,7 +22,8 @@ export interface Restflaeche {
 /** Eine Klasse in einem Gebiet. */
 export interface GebietKlasse {
   featureType: string;
-  label: string;
+  /** Bezeichnung der Objekte in der Mehrzahl, aus der Klassenbeschreibung */
+  mehrzahl: string;
   anzahl: number;
   /** Objekte verteilen sich auf Gebiete darunter. */
   weiter: boolean;
@@ -75,15 +76,6 @@ export interface Klickfolge {
   /** Text des Dialogs über den Schritten. */
   text: string;
 }
-
-/**
- * Mehrzahl der Klassen. Das WFS liefert nur die Einzahl (`label`); eine Klasse
- * ohne Eintrag erscheint damit.
- */
-const MEHRZAHL: Readonly<Record<string, string>> = {
-  grab: "Gräber",
-  grabflur: "Grabflure",
-};
 
 const FRAGE = "Was möchten Sie tun?";
 const LEER = "Hier gibt es nichts zu bearbeiten.";
@@ -139,7 +131,7 @@ function parseKlassen(wert: unknown): GebietKlasse[] {
     const k = objekt(eintrag, feld);
     return {
       featureType: text(k.feature_type, `${feld}.feature_type`),
-      label: text(k.label, `${feld}.label`),
+      mehrzahl: text(k.mehrzahl, `${feld}.mehrzahl`),
       anzahl: ganzzahl(k.anzahl, `${feld}.anzahl`),
       weiter: wahrheitswert(k.weiter, `${feld}.weiter`),
       einheitId: ganzzahlOderNull(k.einheit_id, `${feld}.einheit_id`),
@@ -213,10 +205,6 @@ function gezaehlt(gebiet: Gebiet, klasse: string | null): GebietKlasse[] {
   return gebiet.klassen.filter((k) => klasse === null || k.featureType === klasse);
 }
 
-function mehrzahl(klasse: GebietKlasse): string {
-  return MEHRZAHL[klasse.featureType] ?? klasse.label;
-}
-
 /**
  * Mögliche Schritte in einem Gebiet: ganze Arbeitseinheiten, nächste Ebene,
  * Restflächen. Leer, wenn es dort nichts zu bearbeiten gibt.
@@ -227,7 +215,7 @@ export function auswahlFuer(gebiet: Gebiet, klasse: string | null = null): Schri
   const reste: Schritt[] = [];
   for (const k of gezaehlt(gebiet, klasse)) {
     const { featureType, anzahl } = k;
-    const bezeichnung = mehrzahl(k);
+    const bezeichnung = k.mehrzahl;
     if (k.einheitId !== null) {
       einheiten.push({ art: "bearbeiten", featureType, einheitId: k.einheitId, bezeichnung, anzahl });
     }
@@ -298,7 +286,7 @@ export function aktuelleStufe(pfad: Navigationspfad): Pfadstufe {
 export function stufenText({ gebiet, klasse }: Pfadstufe): string {
   const k = gebiet.klassen.find((eintrag) => eintrag.featureType === klasse);
   return k && gebiet.klassen.length > 1
-    ? `${gebiet.bezeichnung} · ${mehrzahl(k)}`
+    ? `${gebiet.bezeichnung} · ${k.mehrzahl}`
     : gebiet.bezeichnung;
 }
 
@@ -328,7 +316,7 @@ export function kartenText(pfad: Navigationspfad, gebiet: Gebiet): string {
   const zeilen =
     klassen.length === 1
       ? [ZAHL.format(klassen[0].anzahl)]
-      : klassen.map((k) => `${ZAHL.format(k.anzahl)} ${mehrzahl(k)}`);
+      : klassen.map((k) => `${ZAHL.format(k.anzahl)} ${k.mehrzahl}`);
   return [gebiet.bezeichnung, ...zeilen].join("\n");
 }
 

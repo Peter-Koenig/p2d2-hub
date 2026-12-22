@@ -68,6 +68,7 @@ export const featureKlasseSchema = z
     /** Namensteil der Tabellen und Layer: p2d2_<name>, v_<name>_aktuell, … */
     name: bezeichner,
     label: z.string().min(1),
+    labelMehrzahl: z.string().min(1),
     /** Öffentliches Attribut, das ein Objekt für Menschen bezeichnet, z. B. die Grabnummer */
     titel: bezeichner,
     geometrie: z.enum([

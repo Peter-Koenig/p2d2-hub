@@ -7,9 +7,10 @@ const nurLesen = { offen: false, geschuetzt: false };
 export const grabflur: FeatureKlasse = {
   featureType: "grabflur",
   thema: "friedhoefe",
-  version: 1,
+  version: 2,
   name: "grabflure",
   label: "Grabflur",
+  labelMehrzahl: "Grabflure",
   titel: "flur_nr",
   geometrie: "MultiPolygon",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },
