@@ -430,7 +430,7 @@ dieselbe Kachel hebt die Auswahl auf. Vuex-Modul `Modules/P2d2Selector`, kein
   (`npm run generate:masterportal-navigation`). Im Portal fehlen nur die
   Übersichtsseiten, das Menü ist dort selbst die Übersicht.
 - **Listen und Formulare** zeigt das Add-on `p2d2Bereich` in der rechten Leiste
-  neben der Karte, so breit wie das Statistik-Dashboard des Portals (47 vw) und
+  neben der Karte, ein Drittel der Breite (mindestens 22rem) und
   verstellbar. X und „Menü“ stellen den Stand vor dem Öffnen her.
 - **Editor und Prüfansicht** haben eine eigene Karte. Sie öffnen im Fenster wie
   nach einem Klick auf die Karte. „Fenster schließen“ führt zurück; die Liste

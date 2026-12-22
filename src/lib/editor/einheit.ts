@@ -24,7 +24,6 @@ export interface EinheitAngaben {
   anzahl: number;
   /** Von der Kommune veröffentlicht; Voraussetzung für den offenen Modus */
   freigegeben: boolean;
-  demodaten: boolean;
   /** EPSG:4326; `null` bei Objekten ohne Gebiet */
   grenze: Geometry | null;
   /** West, Süd, Ost, Nord in EPSG:4326 */
@@ -36,14 +35,11 @@ export interface EinheitAngaben {
 
 const MAX_VERSIONEN = 50;
 
-export interface EinheitZeile {
+export interface KategorieZeile {
+  wpName: string;
   thema: string;
-  featureType: string;
-  klasse: string;
-  einheitId: number;
-  bezeichnung: string;
-  zustand: string;
-  version: number;
+  /** Bezeichnung der Objekte in der Mehrzahl */
+  mehrzahl: string;
   anzahl: number;
 }
 
@@ -74,28 +70,20 @@ export async function findeEinheitAnOrt(k: Kontext, wpName: string, thema: strin
   }
 }
 
-/** Arbeitseinheiten der angegebenen Kommunen für die Übersicht der Verwaltung. */
-export async function ladeUebersicht(k: Kontext, wpNamen: readonly string[]): Promise<EinheitZeile[]> {
+/** Kategorien der angegebenen Kommunen mit der Anzahl ihrer Objekte. */
+export async function ladeKategorien(k: Kontext, wpNamen: readonly string[]): Promise<KategorieZeile[]> {
   try {
     const zeilen = await k.db.unsafe(
-      `SELECT c.thema, e.feature_type, c.label, e.einheit_id, e.bezeichnung, e.state, e.head_version_nr, m.n
-         FROM ${tab(k, "wf_arbeitseinheiten")} e
+      `SELECT k.wp_name, c.thema, c.label_mehrzahl, count(*)::int AS n
+         FROM ${tab(k, "wf_einheit_mitglieder")} m
+         JOIN ${tab(k, "wf_arbeitseinheiten")} e USING (einheit_id)
          JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
          JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
-         JOIN (SELECT einheit_id, count(*)::int AS n FROM ${tab(k, "wf_einheit_mitglieder")} GROUP BY 1) m USING (einheit_id)
-        WHERE normalize(k.wp_name::text) = ANY (SELECT jsonb_array_elements_text($1::text::jsonb))`,
+        WHERE normalize(k.wp_name::text) = ANY (SELECT jsonb_array_elements_text($1::text::jsonb))
+        GROUP BY 1, 2, 3 ORDER BY 3`,
       [JSON.stringify(wpNamen.map((n) => n.normalize("NFC")))],
     );
-    return zeilen.map((z) => ({
-      thema: z.thema,
-      featureType: z.feature_type,
-      klasse: z.label,
-      einheitId: z.einheit_id,
-      bezeichnung: z.bezeichnung,
-      zustand: z.state,
-      version: z.head_version_nr,
-      anzahl: z.n,
-    }));
+    return zeilen.map((z) => ({ wpName: z.wp_name, thema: z.thema, mehrzahl: z.label_mehrzahl, anzahl: z.n }));
   } catch (e) {
     throw fehlerAusDb(e);
   }
@@ -108,7 +96,7 @@ export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType:
   try {
     const [e] = await k.db.unsafe(
       `SELECT e.bezeichnung, e.state, k.wp_name, m.n, ST_AsGeoJSON(e.gebiet, 9) AS grenze,
-              coalesce(f.kommune_frei, false) AS frei, coalesce(f.demodaten, false) AS demo,
+              coalesce(f.kommune_frei, false) AS frei,
               ARRAY[ST_XMin(b.box), ST_YMin(b.box), ST_XMax(b.box), ST_YMax(b.box)] AS ausdehnung
          FROM ${tab(k, "wf_arbeitseinheiten")} e
          JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
@@ -134,7 +122,6 @@ export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType:
       zustand: e.state,
       anzahl: e.n,
       freigegeben: e.frei,
-      demodaten: e.demo,
       grenze: e.grenze && JSON.parse(e.grenze),
       ausdehnung: e.ausdehnung,
       versionen: versionen.map((v) => ({

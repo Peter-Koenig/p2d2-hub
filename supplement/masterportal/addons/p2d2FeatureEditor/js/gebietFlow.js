@@ -40,10 +40,11 @@ export function collectHits ({coordinate, surface, drawn}) {
  * @param {Object} deps Abhängigkeiten.
  * @param {function(string, string, string): (Object|null)} deps.openWindow window.open-Ersatz.
  * @param {function({gebiet: Object, klasse: string}): void} deps.showChildren Zeigt die Gebiete der nächsten Ebene.
+ * @param {function(Object): void} deps.zoomTo Zoomt die Karte auf ein Gebiet.
  * @param {function({title: string, text: string, choices: {text: string, run: function(): void}[], close: string}): void} deps.showChoice Auswahldialog.
  * @returns {{handle: function(Object, Object): void}} Ablauf.
  */
-export function createGebietFlow ({openWindow, showChildren, showChoice}) {
+export function createGebietFlow ({openWindow, showChildren, zoomTo, showChoice}) {
     /**
      * @param {Object} result Ergebnis von gebietKlick.
      * @param {Object} step Gewählter Schritt.
@@ -55,8 +56,13 @@ export function createGebietFlow ({openWindow, showChildren, showChoice}) {
 
         if (step.art === "weiter") {
             showChildren({gebiet: result.gebiet, klasse: step.featureType});
+            return;
         }
-        else if (!openWindow(step.url, step.fenster, layerConfig.editor.windowFeatures)) {
+        // Zuerst das Fenster: Nur als direkte Folge des Klicks lässt der Browser es zu.
+        const opened = openWindow(step.url, step.fenster, layerConfig.editor.windowFeatures);
+
+        zoomTo(result.gebiet);
+        if (!opened) {
             showChoice({
                 title: result.titel,
                 text: texts.popupBlocked,

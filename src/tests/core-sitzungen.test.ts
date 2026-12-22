@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ERKLAERUNG_FASSUNG, pruefeErklaerung } from "@p2d2/core/erklaerung";
 import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
 import {
-  ApiFehler, PRUEFPUNKTE, akteurAnonym, akteurPerson, entwurfKennungen, ladeEinheit, pruefeAttributwert, pruefeAuftrag, pruefeEntwurf,
+  ABSCHLUSSPUNKTE, ApiFehler, PRUEFPUNKTE, akteurAnonym, akteurPerson, entwurfKennungen, ladeEinheit, pruefeAttributwert, pruefeAuftrag, pruefeEntwurf,
   pruefeGeometrie, pruefeInhaber, pruefeVerwaltung, schliesseAb, sha256Hex, type AbschlussAuftrag, type Aufrufer, type Kontext, type Sitzung,
 } from "@p2d2/core/sitzungen";
 
@@ -138,7 +138,7 @@ describe("ladeEinheit", () => {
 });
 
 describe("pruefeAuftrag", () => {
-  const liste = Object.fromEntries(PRUEFPUNKTE.map((p) => [p, true]));
+  const liste = Object.fromEntries(ABSCHLUSSPUNKTE.map((p) => [p, true]));
   it("verlangt die Prüfliste nur für die Freigabe im geschützten Modus", () => {
     const s = { klasse: grab, modus: "geschuetzt" as const };
     expect(pruefeAuftrag(s, { publikationsfaehig: false }).pruefliste).toBeNull();
@@ -147,10 +147,8 @@ describe("pruefeAuftrag", () => {
     expect(fehlerVon(() => pruefeAuftrag(s, { publikationsfaehig: true })).status).toBe(422);
     expect(pruefeAuftrag({ klasse: grab, modus: "offen" }, { publikationsfaehig: true, pruefliste: liste }).pruefliste).toBeNull();
   });
-  it("fragt die OSM-Übernahme nur bei Klassen mit OSM-Abbildung", () => {
-    const { osm: _osm, ...ohneOsm } = grab;
-    const { osm_uebernahme: _p, ...rest } = liste;
-    expect(pruefeAuftrag({ klasse: ohneOsm, modus: "geschuetzt" }, { publikationsfaehig: true, pruefliste: rest }).pruefliste).toEqual(rest);
+  it("fragt im Editor nicht nach einer Übernahme aus OpenStreetMap, in der ersten Prüfung schon", () => {
+    expect(PRUEFPUNKTE.filter((p) => !(ABSCHLUSSPUNKTE as readonly string[]).includes(p))).toEqual(["osm_uebernahme"]);
   });
   it.each([[null, 400], [{}, 400], [{ publikationsfaehig: true, letzteSeq: "1" }, 400], [{ publikationsfaehig: false, kommentar: "x".repeat(501) }, 422]])("lehnt %j ab", (body, status) => {
     expect(fehlerVon(() => pruefeAuftrag({ klasse: grab, modus: "offen" }, body)).status).toBe(status);

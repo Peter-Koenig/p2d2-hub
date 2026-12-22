@@ -165,7 +165,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const r = await fetch(`${URL_BASIS}/feature-editor/${encodeURIComponent(name)}?${suche}`, { redirect: "manual" });
       return new URL(r.headers.get("location")!, URL_BASIS).pathname;
     };
-    const { deutz, nord, neu } = Object.fromEntries((await q("SELECT CASE bezeichnung WHEN 'Deutz' THEN 'deutz' WHEN 'Nordfriedhof' THEN 'nord' WHEN 'Rheinkassel' THEN 'rhein' ELSE 'neu' END AS n, einheit_id FROM wf_arbeitseinheiten WHERE feature_type = 'grabflur'")).map((z) => [z.n, `/editor/friedhoefe/grabflur/${z.einheit_id}`]));
+    const { deutz, nord, neu } = Object.fromEntries((await q("SELECT CASE bezeichnung WHEN 'Deutz' THEN 'deutz' WHEN 'Nordfriedhof' THEN 'nord' WHEN 'Rheinkassel' THEN 'rhein' ELSE 'neu' END AS n, einheit_id FROM wf_arbeitseinheiten WHERE feature_type = 'grabflur'")).map((z) => [z.n, `/editor/grabflure/grabflur/${z.einheit_id}`]));
     expect(await ziel("Deutzer Friedhof", "6.9841923,50.9212966,6.9918274,50.928817")).toBe(deutz);
     expect(await ziel("Nordfriedhof", "6.93745,50.97539,6.94635,50.97905")).toBe(nord);
     expect(await ziel("Nordfriedhof (neuer Teil)", "6.93205,50.97689,6.94272,50.98411")).toBe(neu);

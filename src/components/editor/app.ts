@@ -19,6 +19,7 @@ import {
 import { registerUtm } from "@/utils/crs";
 import { element, frage, hole } from "./dom";
 import { Formular } from "./formular";
+import { hintergrundWahl } from "./hintergrund";
 import { oeffneJournal } from "./idb-journal";
 import { EditorKarte, type Werkzeug } from "./karte";
 
@@ -50,6 +51,8 @@ export class EditorApp {
   #sicherung: Sicherung | null = null;
   #status: Sicherungsstatus | null = null;
   #auswahl: string[] = [];
+  /** Zuletzt in der Leiste gewähltes Werkzeug; der zweite Klick auf ein Objekt nimmt es wieder auf. */
+  #letztesWerkzeug: Werkzeug | null = null;
   /** Sperre gegen einen zweiten Tab mit derselben Sitzung */
   #gibTabFrei: () => void = () => {};
 
@@ -66,6 +69,12 @@ export class EditorApp {
         this.#auswahl = ids;
         this.#zeichne();
       },
+      beiBearbeiten: (id) => {
+        // Aus einem Stapel wird jedes Objekt zuerst an seinen Platz gelegt
+        const formbar = d.klasse.werkzeuge.stuetzpunkte && this.karte.imStapel(id) === 1;
+        this.#setzeWerkzeug(formbar ? (this.#letztesWerkzeug ?? "stuetzpunkte") : "verschieben");
+      },
+      beschreibe: (id) => this.#beschreibe(id),
     });
     this.#verbindeLeiste();
   }
@@ -141,10 +150,7 @@ export class EditorApp {
       ziel: hole("ed-formular"),
       klasse: this.#d.klasse,
       modus: sitzung.modus,
-      beiAenderung: (id, { properties, ...rest }) => {
-        const f = stand.hole(id)!;
-        this.#aendere([{ id, teil: { ...rest, ...(properties ? { properties: { ...f.properties, ...properties } } : {}) } }]);
-      },
+      beiAenderung: (id, properties) => this.#aendere([{ id, teil: { properties: { ...stand.hole(id)!.properties, ...properties } } }]),
     });
     this.#sicherung = new Sicherung({
       client: this.#client,
@@ -157,13 +163,15 @@ export class EditorApp {
         this.#zeichne();
       },
     });
+    // Zuerst die Bedienelemente: Sie nehmen der Karte Platz, auf den sie danach einpasst
+    hole("ed-arbeitsbereich").dataset.offen = "true";
+    this.karte.olMap.updateSize();
     this.karte.lade(stand.alle());
     this.karte.sperre(false);
     this.#sicherung.starte(new Date(sitzung.ablauf));
     if (!this.#journal.dauerhaft) this.#hinweis("Dieser Browser speichert nichts dauerhaft. Bitte sichern Sie vor dem Schließen.");
     addEventListener("pagehide", this.#beimVerlassen);
     document.addEventListener("visibilitychange", this.#beiSichtwechsel);
-    hole("ed-arbeitsbereich").dataset.offen = "true";
     this.#zeichne();
   }
 
@@ -181,10 +189,7 @@ export class EditorApp {
   // -------------------------------------------------------------- Bearbeiten
 
   #geometrieGeaendert(g: { id: string; geometry: Geometry }[]): void {
-    const osm = this.karte.osmSichtbar;
-    const neuOsm = osm && g.some(({ id }) => !this.#stand?.hole(id)?.osmAbgeleitet);
-    this.#aendere(g.map(({ id, geometry }) => ({ id, teil: { geometry, ...(osm ? { osmAbgeleitet: true } : {}) } })));
-    if (neuOsm) this.#hinweis("OpenStreetMap ist als Hintergrund aktiv, die Lage gilt deshalb als daraus übernommen. Das lässt sich im Formular ändern.");
+    this.#aendere(g.map(({ id, geometry }) => ({ id, teil: { geometry } })));
   }
 
   #aendere(aenderungen: { id: string; teil: Partial<Stand> }[]): void {
@@ -338,21 +343,13 @@ export class EditorApp {
 
   #verbindeLeiste(): void {
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-werkzeug]")) {
-      b.addEventListener("click", () => this.#setzeWerkzeug(b.dataset.werkzeug as Werkzeug));
-    }
-    const hintergrund = hole<HTMLSelectElement>("ed-hintergrund");
-    const ueber = hole<HTMLSelectElement>("ed-ueber");
-    const deckkraft = hole<HTMLInputElement>("ed-deckkraft");
-    for (const h of this.karte.hintergruende) {
-      hintergrund.append(element("option", { value: h.id }, h.label));
-      ueber.append(element("option", { value: h.id }, h.label));
-    }
-    for (const feld of [hintergrund, ueber, deckkraft]) {
-      feld.addEventListener("input", () => {
-        deckkraft.disabled = ueber.value === "" || ueber.value === hintergrund.value;
-        this.karte.setzeHintergrund(hintergrund.value, ueber.value || null, Number(deckkraft.value) / 100);
+      b.addEventListener("click", () => {
+        const w = b.dataset.werkzeug as Werkzeug;
+        if (w !== "auswahl") this.#letztesWerkzeug = w;
+        this.#setzeWerkzeug(w);
       });
     }
+    hole("ed-hintergrund").append(...hintergrundWahl(this.karte.hintergruende));
     hole("ed-suche").addEventListener("input", () => this.#zeichneListe());
     hole("ed-objekte").addEventListener("toggle", () => this.#zeichneListe());
     const fangen = document.getElementById("ed-fangen") as HTMLInputElement | null;
@@ -404,6 +401,15 @@ export class EditorApp {
     return `${this.#d.klasse.label} ${this.#titel(id) || "ohne Nummer"}`;
   }
 
+  /** Öffentliche Angaben mit Wert, ohne die schon im Titel genannte */
+  #beschreibe(id: string): { titel: string; angaben: [string, string][] } {
+    const werte = this.#stand?.hole(id)?.properties ?? {};
+    const angaben = this.#d.klasse.attribute
+      .filter((a) => a.klasse !== "intern" && a.name !== this.#d.klasse.titel && werte[a.name] !== null && werte[a.name] !== undefined && werte[a.name] !== "")
+      .map((a): [string, string] => [a.label, String(werte[a.name])]);
+    return { titel: this.#name(id), angaben };
+  }
+
   #maengel(id: string): QsMangel[] {
     return this.#d.maengel.filter((m) => m.feature === id);
   }
@@ -442,7 +448,7 @@ export class EditorApp {
       ? this.#name(eines.id)
       : this.#auswahl.length > 1
         ? `${this.#auswahl.length} Objekte ausgewählt`
-        : "Objekt in der Karte antippen. Mit der Umschalttaste lassen sich mehrere wählen.";
+        : "Ein Klick vergrößert ein Objekt, ein zweiter öffnet es zum Bearbeiten.";
     if (this.#formular) {
       const hinweise = eines ? this.#maengel(eines.id).map((m) => `${m.punkt ? "Mangel" : "Einwand"} aus der Prüfung: ${m.beschreibung}`) : [];
       const abgelehnt = eines && this.#status?.abgelehnt.get(eines.id);

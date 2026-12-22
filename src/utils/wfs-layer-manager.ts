@@ -322,7 +322,8 @@ export class WFSLayerManager {
     this.source.addFeatures(features);
   }
 
-  private zoomeAuf(gebiet: Gebiet): void {
+  /** Zoomt auf ein gezeigtes Gebiet. */
+  zoomeAuf(gebiet: Gebiet): void {
     const extent = this.source
       .getFeatures()
       .find((f) => gebietVon(f)?.gebietId === gebiet.gebietId)

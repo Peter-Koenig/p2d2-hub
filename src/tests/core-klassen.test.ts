@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { KLASSEN, featureKlasseSchema, findeKlasse, klassenObjekte, klassenSql } from "@p2d2/core/klassen";
 
@@ -11,6 +13,11 @@ describe("Klassenbeschreibungen", () => {
   it("sind eindeutig nach featureType und Tabelle", () => {
     expect(new Set(KLASSEN.map((k) => k.featureType)).size).toBe(KLASSEN.length);
     expect(new Set(KLASSEN.map((k) => k.name)).size).toBe(KLASSEN.length);
+  });
+
+  it("Grabflure und Gräber sind getrennte Kategorien mit eigener Kachel", () => {
+    expect([findeKlasse("grabflur")!.thema, findeKlasse("grab")!.thema]).toEqual(["grabflure", "friedhoefe"]);
+    for (const { thema } of KLASSEN) expect(existsSync(join(__dirname, `../content/kategorien/${thema}.md`)), thema).toBe(true);
   });
 
   it("leiten Tabellen, Schlüsselspalte und Layer ab", () => {

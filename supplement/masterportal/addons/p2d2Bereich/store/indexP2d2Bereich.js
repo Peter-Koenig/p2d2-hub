@@ -69,6 +69,21 @@ export default {
         },
 
         /**
+         * Zeigt Kommune und Kategorie wie nach der Wahl der Kacheln; auf dem Handy gibt das Menü die Karte frei.
+         * @param {Object} context Vuex-Kontext.
+         * @param {{kommuneSlug: string, kategorieSlug: string}} auswahl Auswahl.
+         * @returns {void}
+         */
+        zeigeKategorie ({commit, dispatch, rootGetters}, auswahl) {
+            dispatch("Modules/P2d2Selector/zeige", auswahl, {root: true});
+            if (rootGetters.isMobile) {
+                for (const side of [SEITE, "mainMenu"]) {
+                    commit("Menu/setExpandedBySide", {expanded: false, side}, {root: true});
+                }
+            }
+        },
+
+        /**
          * Stellt nach dem Schließen den Stand vor dem Öffnen her: Die Leiste klappt zu, wenn sie zu war;
          * auf dem Handy erscheint wieder das Hauptmenü, aus dem die Seite geöffnet wurde.
          * @param {Object} context Vuex-Kontext.

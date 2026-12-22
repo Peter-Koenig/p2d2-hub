@@ -143,6 +143,7 @@ function register (map, layers) {
         gebietFlow = createGebietFlow({
             openWindow,
             showChildren: schritt => store.dispatch("Modules/P2d2Selector/weiter", schritt),
+            zoomTo: gebiet => store.dispatch("Modules/P2d2Selector/zoomeAuf", gebiet),
             showChoice: args => showChoiceDialog({doc: document, ...args})
         }),
         configured = layer => Object.prototype.hasOwnProperty.call(layers, layer.get("id"));

@@ -234,6 +234,21 @@ export function createActions ({
     }
 
     /**
+     * Merkt eine Auswahl und überträgt sie auf die Karte.
+     * @param {Object} context Store-Kontext.
+     * @param {{kommuneSlug: (string|null), kategorieSlug: (string|null)}} next Auswahl.
+     * @returns {void}
+     */
+    function uebernimm ({state, commit, dispatch}, next) {
+        commit("setSelected", next);
+        dispatch("applySelection", {
+            ...next,
+            kommune: findKommune(state.selection, next.kommuneSlug),
+            kategorie: findKategorie(state.selection, next.kategorieSlug)
+        });
+    }
+
+    /**
      * Ziel der Fokussierung: mit map.extent und bekannter Kartengröße nach dem
      * Modus (js/fit.js), sonst Zoom-Regel (js/zoom.js). In beiden Fällen liegt
      * die Kommune in der Mitte der sichtbaren Fläche neben dem Menü.
@@ -416,12 +431,26 @@ export function createActions ({
             if (next.kommuneSlug === state.kommuneSlug && next.kategorieSlug === state.kategorieSlug) {
                 return;
             }
-            commit("setSelected", next);
-            dispatch("applySelection", {
-                ...next,
-                kommune: findKommune(state.selection, next.kommuneSlug),
-                kategorie: findKategorie(state.selection, next.kategorieSlug)
-            });
+            uebernimm({state, commit, dispatch}, next);
+        },
+
+        /**
+         * Zeigt eine Auswahl von außen, z. B. aus der rechten Leiste. Anders als
+         * beim Kachelklick hebt dieselbe Auswahl nichts auf, sondern führt zurück
+         * zur Kommune.
+         * @param {Object} context Store-Kontext.
+         * @param {{kommuneSlug: string, kategorieSlug: string}} ziel Auswahl.
+         * @returns {void}
+         */
+        zeige ({state, commit, dispatch}, {kommuneSlug, kategorieSlug}) {
+            if (!findKommune(state.selection, kommuneSlug) || !findKategorie(state.selection, kategorieSlug)) {
+                return;
+            }
+            if (state.pfad && kommuneSlug === state.kommuneSlug && kategorieSlug === state.kategorieSlug) {
+                dispatch("zurueck", 0);
+                return;
+            }
+            uebernimm({state, commit, dispatch}, {kommuneSlug, kategorieSlug});
         },
 
         /**
@@ -506,6 +535,20 @@ export function createActions ({
          */
         weiter (context, {gebiet, klasse}) {
             wechsleEbene(context, pfad => pfadVor(pfad, gebiet, klasse));
+        },
+
+        /**
+         * Zoomt auf ein gezeigtes Gebiet, ohne die Ebene zu wechseln.
+         * @param {Object} context Store-Kontext.
+         * @param {Object} gebiet Gebiet.
+         * @returns {void}
+         */
+        zoomeAuf ({rootGetters}, gebiet) {
+            const feature = layerSource()?.getFeatures().find(f => f.get("gebiet_id") === gebiet.gebietId);
+
+            if (feature) {
+                focusExtent(feature.getGeometry().getExtent(), rootGetters);
+            }
         },
 
         /**

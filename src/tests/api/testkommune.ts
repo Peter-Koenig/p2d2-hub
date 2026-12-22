@@ -60,8 +60,8 @@ export async function oeffneTestkommune(): Promise<Testkommune> {
               (-2, 'cemetery', 8, 'way_-1', 'Testfriedhof', $1, 'Testhausen', $2, ST_Multi(ST_MakeEnvelope(10, 5, 10.01, 5.01, 4326)))`,
       [KOMMUNE, kommune],
     );
-    await q("INSERT INTO wf_ebenen (kommune_id, thema, position, container_type, level, bezeichnung) VALUES ($1, 'fahnenmaste', 1, 'administrative', 8, 'Stadt'), ($1, 'friedhoefe', 1, 'cemetery', 8, 'Friedhof')", [kommune]);
-    for (const thema of ["fahnenmaste", "friedhoefe"]) await q("SELECT wf_gebiete_bilden($1, $2)", [kommune, thema]);
+    await q("INSERT INTO wf_ebenen (kommune_id, thema, position, container_type, level, bezeichnung) VALUES ($1, 'fahnenmaste', 1, 'administrative', 8, 'Stadt'), ($1, 'grabflure', 1, 'cemetery', 8, 'Friedhof')", [kommune]);
+    for (const thema of ["fahnenmaste", "grabflure"]) await q("SELECT wf_gebiete_bilden($1, $2)", [kommune, thema]);
     for (const [klasse, felder] of [["grabflur", { flur_nr: "NR" }], ["fahnenmast", { hoehe: "H" }]] as const) {
       await q(
         `INSERT INTO wf_importprofile (kommune_id, feature_type, quelle, crs, felder, schluessel, lizenz)

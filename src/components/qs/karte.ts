@@ -14,7 +14,7 @@ import { Circle, Fill, Stroke, Style, Text } from "ol/style";
 import { MAP_CONFIG } from "@/config/map-config";
 import type { FeatureKlasse } from "@p2d2/core/klassen";
 import type { QsVergleich } from "@p2d2/core/qs";
-import { FARBE, GRENZE_STIL, kartenAnsicht, nachfolger } from "../editor/karte";
+import { GRENZE_STIL, kartenAnsicht, nachfolger } from "../editor/karte";
 import { hintergruende, type Hintergrund } from "../editor/hintergrund";
 
 export interface PruefKartenOptionen {
@@ -25,6 +25,8 @@ export interface PruefKartenOptionen {
   beiAuswahl: (id: string | null) => void;
 }
 
+/** Wie die Legende in editor.css */
+const FARBE = { umgebung: "#1d4ed8", geaendert: "#c2410c", auswahl: "#be185d" };
 const ALT = "#475569";
 /** Ab dieser Auflösung (Meter je Pixel) stehen Bezeichnungen in der Karte. */
 const BESCHRIFTUNG_AB = 0.3;
@@ -84,7 +86,7 @@ export class PruefKarte {
         new VectorLayer({
           source: this.#umgebung,
           zIndex,
-          style: (f) => stil(FARBE.normal, { blass: true, text: f.get("anzahl") > 1 ? `Stapel: ${f.get("anzahl")}` : null }),
+          style: (f) => stil(FARBE.umgebung, { blass: true, text: f.get("anzahl") > 1 ? `Stapel: ${f.get("anzahl")}` : null }),
         }),
         new VectorLayer({ source: this.#alt, zIndex, style: (f) => stil(ALT, { gestrichelt: true, gewaehlt: f.getId() === this.#auswahl }) }),
         new VectorLayer({ source: this.#weg, zIndex, style: stil(ALT, { gestrichelt: true }) }),
@@ -123,10 +125,6 @@ export class PruefKarte {
     const e = createEmpty();
     for (const quelle of [this.#neu, this.#grenze]) extend(e, quelle.getExtent());
     if (!isEmpty(e)) this.olMap.getView().fit(e, { padding: [40, 40, 40, 40], duration, minResolution: 0.05 });
-  }
-
-  setzeHintergrund(id: string): void {
-    for (const h of this.hintergruende) h.layer.setVisible(h.id === id);
   }
 }
 

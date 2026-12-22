@@ -26,15 +26,16 @@ export default {
     mounted () {
         const leiste = document.getElementById(LEISTE);
 
-        // Breite wie beim Statistik-Dashboard des Portals; auf dem Handy füllt die Leiste ohnehin alles.
+        // Ein Drittel der Breite, mindestens lesbar; auf dem Handy füllt die Leiste ohnehin alles.
         if (leiste && window.matchMedia("(min-width: 768px)").matches) {
             this.breiteVorher = leiste.style.width;
-            leiste.style.width = "47vw";
+            leiste.style.width = "max(33vw, 22rem)";
         }
         // Über dem Rahmen kommen Mausbewegungen nicht im Portal an, die Leiste ließe sich sonst nicht verbreitern.
         for (const [ereignis, wert] of [["mousedown", true], ["touchstart", true], ["mouseup", false], ["touchend", false]]) {
             document.addEventListener(ereignis, this[wert ? "sperre" : "loese"], true);
         }
+        window.addEventListener("message", this.empfange);
     },
     unmounted () {
         const leiste = document.getElementById(LEISTE);
@@ -45,10 +46,11 @@ export default {
         for (const [ereignis, wert] of [["mousedown", true], ["touchstart", true], ["mouseup", false], ["touchend", false]]) {
             document.removeEventListener(ereignis, this[wert ? "sperre" : "loese"], true);
         }
+        window.removeEventListener("message", this.empfange);
         this.verlasse();
     },
     methods: {
-        ...mapActions("Modules/P2d2Bereich", ["benenne", "verlasse"]),
+        ...mapActions("Modules/P2d2Bereich", ["benenne", "verlasse", "zeigeKategorie"]),
 
         sperre () {
             this.zieht = true;
@@ -56,6 +58,17 @@ export default {
 
         loese () {
             this.zieht = false;
+        },
+
+        /**
+         * Zeigt eine in der Leiste angeklickte Kategorie in der Karte des Portals.
+         * @param {MessageEvent} event Nachricht; nur die Seite in der Leiste zählt (src/utils/fenster.ts).
+         * @returns {void}
+         */
+        empfange ({origin, source, data}) {
+            if (origin === window.location.origin && source === this.$refs.rahmen?.contentWindow && data?.typ === "p2d2-auswahl") {
+                this.zeigeKategorie({kommuneSlug: data.kommuneSlug, kategorieSlug: data.kategorieSlug});
+            }
         },
 
         /**
@@ -91,6 +104,7 @@ export default {
         </p>
         <iframe
             v-if="eintrag"
+            ref="rahmen"
             :key="aufruf"
             :src="eintrag.adresse"
             :title="eintrag.name"

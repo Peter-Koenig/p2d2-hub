@@ -21,7 +21,7 @@ const { chromium } = await import(PLAYWRIGHT_CORE.startsWith("/") ? pathToFileUR
 /** Einheiten mit Demodaten; siehe auch aufraeumen.sql */
 const GRAEBER = "/editor/friedhoefe/grab/319";
 const RAEDER = "/editor/fahrradstaender/fahrradstaender/709";
-const GRABFLURE = "/editor/friedhoefe/grabflur/4";
+const GRABFLURE = "/editor/grabflure/grabflur/4";
 const foto = (p, name) => E2E_BILDER && p.screenshot({ path: `${E2E_BILDER}/${name}.png` });
 
 let ok = 0, fehler = 0;
@@ -39,7 +39,25 @@ async function seite(ctx, pfad) {
   if (await erklaerung.count()) await erklaerung.check();
   return p;
 }
-const starte = async (p) => { await p.click("#ed-start-knopf"); await p.waitForSelector("#ed-arbeitsbereich[data-offen]", { timeout: 30000 }); await p.waitForTimeout(400); };
+const starte = async (p) => { await p.click("#ed-start-knopf"); await p.waitForSelector("#ed-arbeitsbereich[data-offen]", { timeout: 30000 }); await p.waitForTimeout(700); };
+const breite = async (p, id) => Math.round((await p.locator(id).boundingBox())?.width ?? 0);
+const massstab = (p) => p.evaluate(() => window.p2d2Editor.karte.olMap.getView().getResolution());
+const werkzeug = (p) => p.evaluate(() => window.p2d2Editor.karte.werkzeug);
+/** Größtes Objekt als Bildschirmkoordinate; die Karte bleibt stehen */
+const groesstes = (p) => p.evaluate(() => {
+  const m = window.p2d2Editor.karte.olMap, q = m.getLayers().getArray().at(-1).getSource().getFeatures().sort((a, b) => b.getGeometry().getArea() - a.getGeometry().getArea())[0];
+  const r = m.getTargetElement().getBoundingClientRect(), [x, y] = m.getPixelFromCoordinate(q.getGeometry().getInteriorPoints().getCoordinates()[0].slice(0, 2));
+  return { x: r.x + x, y: r.y + y };
+});
+/** Ein Klick vergrößert, ein zweiter bearbeitet: gleiche Folge für Maus und Finger */
+async function klickfolge(p, art, klicke) {
+  const vorher = await massstab(p), f = await groesstes(p);
+  await klicke(f.x, f.y); await p.waitForTimeout(600);
+  pruefe(`${art}: erster Klick wählt und vergrößert`, (await text(p, "ed-auswahl")) !== "" && (await massstab(p)) < vorher * 0.8 && (await werkzeug(p)) === "auswahl", `${vorher} → ${await massstab(p)}, ${await werkzeug(p)}`);
+  const titel = await text(p, "ed-auswahl"), m = await pixel(p); await p.waitForTimeout(100);
+  await klicke(m.x, m.y); await p.waitForTimeout(400);
+  pruefe(`${art}: zweiter Klick bearbeitet dasselbe Objekt`, (await werkzeug(p)) === "stuetzpunkte" && (await text(p, "ed-auswahl")) === titel, `${await werkzeug(p)} ${titel} ${await text(p, "ed-auswahl")}`);
+}
 /** Ausgewähltes (sonst erstes) Feature als Bildschirmkoordinate */
 const pixel = (p) => p.evaluate(() => {
   const m = window.p2d2Editor.karte.olMap, wahl = m.getInteractions().getArray().find((i) => typeof i.getFeatures === "function").getFeatures().item(0);
@@ -60,13 +78,20 @@ async function gruppe(name, fn) { try { await fn(); } catch (e) { pruefe(name, f
 const offen = gruppe("offener Modus", async () => {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   let p = await seite(ctx, GRAEBER);
+  pruefe("Vor dem Start füllt die Karte das Fenster", (await breite(p, "#ed-karte")) === 1280, await breite(p, "#ed-karte"));
+  pruefe("Ohne Anmeldung: Hinweis auf das Konto", /Gerne kannst Du auch einen Account erstellen/.test(await text(p, "ed-start-form")));
+  await foto(p, "start");
   await p.uncheck("#ed-start [name=erklaerung]"); await p.click("#ed-start-knopf"); await p.waitForTimeout(500);
   pruefe("Ohne Beitragserklärung beginnt keine Sitzung", p.rufe.length === 0 && await p.locator("#ed-start[open]").count() === 1, p.rufe.join(" "));
   await p.check("#ed-start [name=erklaerung]");
   await starte(p);
+  pruefe("Nach dem Start stehen die Bedienelemente neben der Karte", (await breite(p, "#ed-karte")) < 1000 && await p.locator(".ed-seite").isVisible(), await breite(p, "#ed-karte"));
+  pruefe("Hintergrund ist OpenStreetMap allein", await p.evaluate(() => p2d2Editor.karte.hintergruende.filter((h) => h.layer.getVisible()).map((h) => h.id).join()) === "osm");
   let f = await pixel(p);
+  await p.mouse.click(f.x, f.y); await p.waitForTimeout(500); f = await pixel(p);
   await p.mouse.click(f.x, f.y); await p.waitForTimeout(350);
   const erstes = await text(p, "ed-auswahl");
+  pruefe("Zweiter Klick im Stapel: verschieben", (await werkzeug(p)) === "verschieben", await werkzeug(p));
   await p.mouse.click(f.x, f.y); await p.waitForTimeout(350);
   const zweites = await text(p, "ed-auswahl");
   await p.keyboard.press("n"); await p.waitForTimeout(150);
@@ -77,8 +102,8 @@ const offen = gruppe("offener Modus", async () => {
   pruefe("Auswahl über die Liste", (await text(p, "ed-auswahl")) === "Grab 17/18/19", await text(p, "ed-auswahl"));
   await p.click("#ed-objekte summary"); await p.locator("#ed-auswahl").click();
   pruefe("Verwaltungsfeld ist nur lesbar", (await p.locator("#ed-formular [name=grabnummer]").count()) === 1 && (await p.locator("#ed-formular [name=grabart]").count()) === 0);
-  await p.selectOption("#ed-ueber", "friedhofsplan-koeln");
-  pruefe("Überlagerung mit Deckkraft", await p.evaluate(() => p2d2Editor.karte.olMap.getLayers().getArray().filter((l) => l.getVisible() && l.getOpacity() === 0.5).length === 1));
+  await p.check("#ed-hintergrund [name=friedhofsplan-koeln]"); await p.fill("#ed-hintergrund .ed-ebene:has([name=friedhofsplan-koeln]) [type=range]", "50");
+  pruefe("Überlagerung mit Deckkraft, OpenStreetMap bleibt darunter", await p.evaluate(() => p2d2Editor.karte.hintergruende.filter((h) => h.layer.getVisible()).map((h) => `${h.id} ${h.layer.getOpacity()}`).join()) === "osm 1,friedhofsplan-koeln 0.5");
   await p.uncheck("#ed-fangen"); await p.keyboard.press("m");
   f = await pixel(p); await ziehe(p, f.x, f.y, 90, 40);
   let g = await pixel(p);
@@ -145,8 +170,7 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   let f = await pixel(p); await p.waitForTimeout(300); await p.mouse.click(f.x, f.y); await p.waitForTimeout(400);
   pruefe("Punkte: kein Drehen, keine Stützpunkte", (await p.locator("[data-werkzeug=drehen], [data-werkzeug=stuetzpunkte]").count()) === 0);
   await p.keyboard.press("m"); await p.uncheck("#ed-fangen"); await ziehe(p, f.x, f.y, 30, 0);
-  await p.selectOption("#ed-hintergrund", "osm"); f = await pixel(p); await p.waitForTimeout(200); await ziehe(p, f.x, f.y, 0, 25);
-  pruefe("Zeichnen über OSM setzt die Kennzeichnung", await p.locator("[name=osmAbgeleitet]").isChecked());
+  pruefe("Keine Frage nach einer Übernahme aus OpenStreetMap", (await p.locator("[name=osmAbgeleitet]").count()) === 0);
   await foto(p, "rad");
   await p.click("#ed-abschliessen"); await p.waitForSelector("#ed-fertig[open]");
   await p.click("#ed-fertig [value=freigeben]"); await p.waitForTimeout(2500);
@@ -157,8 +181,17 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   await p.close();
 
   // Grabflur: Stützpunkte im geschützten Modus, danach Abbruch ohne Version
-  const g = await seite(ctx, GRABFLURE);
+  const g = await seite(ctx, GRABFLURE.replace("grabflure", "friedhoefe"));
+  pruefe("Alte Adresse der Grabflure führt weiter", new URL(g.url()).pathname === GRABFLURE, g.url());
+  pruefe("Angemeldet: kein Hinweis auf ein Konto", !/Account/.test(await text(g, "ed-start-form")));
   await starte(g);
+  const h = await groesstes(g);
+  await g.mouse.move(h.x, h.y); await g.waitForTimeout(700); await foto(g, "hover");
+  pruefe("Zeiger über einem Objekt: hervorgehoben, mit Angaben", /^Grabflur .*Friedhof/s.test(await g.locator(".ed-hover").innerText()) && await g.evaluate(() => p2d2Editor.karte.olMap.getViewport().style.cursor) === "pointer", await g.locator(".ed-hover").innerText());
+  await g.mouse.move(5, 5); await g.waitForTimeout(200);
+  pruefe("Zeiger weg: Angaben weg", !(await g.locator(".ed-hover").isVisible()));
+  await klickfolge(g, "Maus", (x, y) => g.mouse.click(x, y)); await foto(g, "bearbeiten");
+  await g.keyboard.press("s");
   await g.click("#ed-objekte summary"); await g.locator("#ed-liste button").first().click(); await g.waitForTimeout(500);
   pruefe("Grabflur: Verwaltungsfeld ist bearbeitbar", (await g.locator("#ed-formular [name=fh_name]").count()) === 1);
   await g.keyboard.press("e"); const vorher = await pixel(g); await g.waitForTimeout(250);
@@ -168,6 +201,20 @@ const geschuetzt = gruppe("geschützter Modus", async () => {
   await g.click("#ed-abbrechen"); await g.click("#ed-abbruch [value=verwerfen]"); await g.waitForSelector("#ed-ende[open]");
   pruefe("Grabflur: Abbruch ohne Version", /nichts geändert/.test(await text(g, "ed-ende-text")), await text(g, "ed-ende-text"));
   await ctx.close();
+
+  // Tablett: dieselbe Klickfolge mit dem Finger, ohne Angaben am Zeiger
+  const tablett = await b.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+  const t = await seite(tablett, GRABFLURE);
+  await starte(t); await foto(t, "tablett");
+  await klickfolge(t, "Finger", (x, y) => t.touchscreen.tap(x, y));
+  pruefe("Finger: keine Angaben am Zeiger", !(await t.locator(".ed-hover").isVisible()));
+  const v = await pixel(t); await t.waitForTimeout(250);
+  const finger = await tablett.newCDPSession(t), tippe = (type, x, y) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  await tippe("touchStart", ...v.ecke); for (let i = 1; i <= 6; i++) await tippe("touchMove", v.ecke[0] - i * 4, v.ecke[1] - i * 3); await tippe("touchEnd"); await t.waitForTimeout(300);
+  pruefe("Finger: Stützpunkt lässt sich ziehen", /^1 von/.test(await text(t, "ed-zaehler")) && (await pixel(t)).punkte === v.punkte, `${await text(t, "ed-zaehler")} ${v.punkte} → ${(await pixel(t)).punkte}`);
+  await foto(t, "tablett-bearbeiten");
+  await t.click("#ed-abbrechen"); await t.click("#ed-abbruch [value=verwerfen]"); await t.waitForSelector("#ed-ende[open]");
+  await tablett.close();
 });
 await Promise.all([offen, geschuetzt]);
 await b.close();

@@ -10,6 +10,7 @@ import type { QsFeature, QsVergleich } from "@p2d2/core/qs";
 import { zeitpunkt } from "@/lib/editor/texte";
 import { registerUtm } from "@/utils/crs";
 import { element, hole } from "../editor/dom";
+import { hintergrundWahl } from "../editor/hintergrund";
 import { absatz, fehlertext, knopf, sperre, zahl } from "./helfer";
 import { PruefKarte } from "./karte";
 
@@ -68,9 +69,7 @@ export abstract class PruefAnsicht<A extends QsVergleich> {
     const projektion = kommune?.projektion ?? "EPSG:3857";
     registerUtm(projektion);
     this.karte = new PruefKarte({ ziel: hole("qs-karte"), projektion, klasse: this.#d.klasse, vergleich: a, beiAuswahl: (id) => this.#zeigeAuswahl(id) });
-    const hintergrund = hole<HTMLSelectElement>("qs-hintergrund");
-    for (const h of this.karte.hintergruende) hintergrund.append(element("option", { value: h.id }, h.label));
-    hintergrund.addEventListener("change", () => this.karte.setzeHintergrund(hintergrund.value));
+    hole("qs-hintergrund").append(...hintergrundWahl(this.karte.hintergruende));
     hole("qs-alles").addEventListener("click", () => this.karte.zeigeAlles());
     addEventListener("beforeunload", (e) => {
       if (this.begonnen) e.preventDefault();

@@ -6,8 +6,8 @@ const nurLesen = { offen: false, geschuetzt: false };
 
 export const grabflur: FeatureKlasse = {
   featureType: "grabflur",
-  thema: "friedhoefe",
-  version: 2,
+  thema: "grabflure",
+  version: 3,
   name: "grabflure",
   label: "Grabflur",
   labelMehrzahl: "Grabflure",

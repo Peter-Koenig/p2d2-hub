@@ -17,7 +17,10 @@ export function objektFenster(pfad: string): string | null {
   return stufe ? `qs${stufe}-${name}` : name;
 }
 
-/** Leiste des Portals: Seiten mit eigener Karte öffnen in einem Fenster, danach ist die Liste wieder aktuell. */
+/**
+ * Leiste des Portals: Seiten mit eigener Karte öffnen in einem Fenster, danach ist die Liste wieder aktuell.
+ * Links auf eine Kategorie zeigt die Karte des Portals (Add-on p2d2Bereich) statt der Startseite.
+ */
 export function verbindeLeiste(): void {
   let eingaben = false;
   document.addEventListener("input", () => (eingaben = true));
@@ -25,6 +28,12 @@ export function verbindeLeiste(): void {
     if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
     if (!link || link.origin !== location.origin) return;
+    const { kommune, kategorie } = link.dataset;
+    if (kommune && kategorie) {
+      e.preventDefault();
+      window.parent.postMessage({ typ: "p2d2-auswahl", kommuneSlug: kommune, kategorieSlug: kategorie }, location.origin);
+      return;
+    }
     // Ein Feed ist keine Seite: Die Liste soll in der Leiste stehen bleiben
     if (link.pathname.startsWith("/feeds/")) link.target = "_blank";
     const name = objektFenster(link.pathname);

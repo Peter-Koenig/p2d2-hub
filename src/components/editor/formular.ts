@@ -9,7 +9,7 @@ export interface FormularOptionen {
   ziel: HTMLElement;
   klasse: FeatureKlasse;
   modus: Modus;
-  beiAenderung: (id: string, teil: { properties?: Record<string, Attributwert>; osmAbgeleitet?: boolean }) => void;
+  beiAenderung: (id: string, properties: Record<string, Attributwert>) => void;
 }
 
 export class Formular {
@@ -36,12 +36,6 @@ export class Formular {
     if (gesperrt.length > 0) {
       elemente.push(element("p", { class: "ed-klein" }, `Durch die Verwaltung gesperrt: ${gesperrt.map((a) => a.label).join(", ")}`));
     }
-    const osm = element("input", { type: "checkbox", name: "osmAbgeleitet" });
-    osm.checked = f.osmAbgeleitet;
-    osm.addEventListener("change", () => this.#o.beiAenderung(f.id, { osmAbgeleitet: osm.checked }));
-    const osmFeld = element("label", { class: "ed-haken" });
-    osmFeld.append(osm, "Lage aus OpenStreetMap übernommen");
-    elemente.push(osmFeld);
     return elemente;
   }
 
@@ -66,7 +60,7 @@ export class Formular {
     feld.addEventListener("change", () => {
       const text = feld.value.trim();
       const neu = text === "" ? null : a.typ === "zahl" ? Number(text) : text;
-      this.#o.beiAenderung(f.id, { properties: { [a.name]: neu } });
+      this.#o.beiAenderung(f.id, { [a.name]: neu });
     });
     label.append(feld);
     return label;

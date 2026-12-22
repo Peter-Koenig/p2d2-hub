@@ -12,7 +12,7 @@ export type Attributwert = string | number | null;
 export interface Stand {
   geometry: Geometry;
   properties: Record<string, Attributwert>;
-  /** Lage aus OSM übernommen (ODbL): geht nicht in den Datensatz der Kommune. */
+  /** Lage aus den Daten von OSM kopiert (ODbL): geht nicht in den Datensatz der Kommune. Die Karte als Hintergrund zählt nicht. */
   osmAbgeleitet: boolean;
 }
 

@@ -112,7 +112,9 @@ export class FeaturePopupHandler {
       void this.manager.weiter(gebiet, schritt.featureType);
       return;
     }
+    // Zuerst das Fenster: Nur als direkte Folge des Klicks lässt der Browser es zu
     this.oeffneEditor(editorAdresse(gebiet.thema, schritt), editorFenster(schritt));
+    this.manager.zoomeAuf(gebiet);
   }
 
   private zeigeAuswahl({ gebiet, schritte, text }: Klickfolge): void {

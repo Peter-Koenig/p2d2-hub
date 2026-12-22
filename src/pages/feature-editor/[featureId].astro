@@ -18,7 +18,7 @@ const gueltig = extent.length === 4 && extent.every(Number.isFinite) && west < o
 let einheit: Awaited<ReturnType<typeof findeEinheitAnOrt>> = null;
 try {
   if (wpName && gueltig && searchParams.get("container_type") === "cemetery") {
-    einheit = await findeEinheitAnOrt(leseKontext(), wpName, "friedhoefe", extent as Ausdehnung);
+    einheit = await findeEinheitAnOrt(leseKontext(), wpName, "grabflure", extent as Ausdehnung);
   }
 } catch (e) {
   if (!(e instanceof ApiFehler)) throw e;

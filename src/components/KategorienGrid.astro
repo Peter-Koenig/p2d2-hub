@@ -7,7 +7,7 @@ import Kategorien from "./Kategorien.astro";
 
 const kategorien = await getCollection("kategorien");
 const sorted = kategorien.sort(
-    (a, b) => (a.data.order ?? 0) - (b.data.order ?? 0),
+    (a, b) => (a.data.order ?? 0) - (b.data.order ?? 0) || (a.slug < b.slug ? -1 : 1),
 );
 ---
 
@@ -115,7 +115,7 @@ const sorted = kategorien.sort(
 >
     {
         sorted
-            .slice(0, 12)
+            .slice(0, 13)
             .map((entry) => (
                 <Kategorien
                     title={entry.data.title}

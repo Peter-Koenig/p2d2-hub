@@ -108,6 +108,7 @@ const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>
   const flow = createGebietFlow({
     openWindow: (...args: unknown[]) => (fenster.push(args), blockiert ? null : {}),
     showChildren: (schritt: any) => context.dispatch("weiter", schritt),
+    zoomTo: (gebiet: any) => context.dispatch("zoomeAuf", gebiet),
     showChoice: (args: any) => dialoge.push(args),
   } as any);
   const klick = async (x: number, y: number, drawn: any[] = []) => {
@@ -160,6 +161,9 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
 
     w.dialoge[0].choices[0].run();
     expect(w.fenster).toEqual([["/editor/friedhoefe/grabflur/2", "editor-grabflur-2", layerConfig.editor.windowFeatures]]);
+    // Die Hauptkarte folgt auf den Friedhof, ohne die Ebene zu wechseln.
+    expect(w.view.animate).toHaveBeenCalledTimes(1);
+    expect(w.get("gebietStufen")).toEqual([{ text: "Köln", aktuell: true }]);
 
     w.dialoge[0].choices[1].run();
     await w.lade();
@@ -167,9 +171,10 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
       { text: "Köln", aktuell: false },
       { text: "Nordfriedhof · Gräber", aktuell: true },
     ]);
-    expect(w.view.animate).toHaveBeenCalledTimes(1);
+    expect(w.view.animate).toHaveBeenCalledTimes(2);
 
     await w.klick(1.5, 1.5);
+    expect(w.view.animate).toHaveBeenCalledTimes(3);
     expect(w.fenster[1]).toEqual(["/editor/friedhoefe/grab/167", "editor-grab-167", layerConfig.editor.windowFeatures]);
     expect(w.dialoge).toHaveLength(1);
 
@@ -201,6 +206,27 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
     expect(w.dialoge[1]).toMatchObject({ title: "Nordfriedhof", text: layerConfig.info.texts.popupBlocked });
     w.dialoge[1].choices[0].run();
     expect(w.fenster.map(([url]) => url)).toEqual(["/editor/friedhoefe/grabflur/2", "/editor/friedhoefe/grabflur/2"]);
+  });
+
+  it("Link auf eine Kategorie: wählt sie, hebt sie nie auf und führt zurück zur Kommune", async () => {
+    const w = welt(gebiete);
+    const zeige = async (ziel: object) => {
+      w.context.dispatch("zeige", ziel);
+      await w.lade();
+    };
+    await zeige({ kommuneSlug: "koeln", kategorieSlug: "gibt-es-nicht" });
+    expect(w.abfragen).toEqual([]);
+
+    const ziel = { kommuneSlug: "koeln", kategorieSlug: "friedhoefe" };
+    await zeige(ziel);
+    expect(w.state).toMatchObject({ ...ziel, layerStatus: "ready", featureCount: 3 });
+    await w.klick(2, 2);
+    w.dialoge[0].choices[1].run();
+    await w.lade();
+    expect(w.get("gebietStufen")).toHaveLength(2);
+    await zeige(ziel);
+    expect(w.state).toMatchObject(ziel);
+    expect(w.get("gebietStufen")).toEqual([{ text: "Köln", aktuell: true }]);
   });
 
   it("setzt Rolle und Beschriftung nach einem Projektionswechsel neu, ohne erneut zu zoomen", async () => {

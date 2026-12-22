@@ -9,7 +9,7 @@ import { FENSTER, objektFenster } from "../utils/fenster";
 
 const WURZEL = join(__dirname, "../..");
 const lies = (p: string) => readFileSync(join(WURZEL, p), "utf8");
-const PUNKT = { name: "Arbeitseinheiten", pfad: "/verwaltung/arbeitseinheiten", adresse: "/api/auth/login?returnTo=%2Fverwaltung%2Farbeitseinheiten" };
+const PUNKT = { name: "Kategorien (intern)", pfad: "/verwaltung/kategorien", adresse: "/api/auth/login?returnTo=%2Fverwaltung%2Fkategorien" };
 
 /** Nachbildung des Portal-Menüs, soweit das Add-on es benutzt. */
 function portal({ offen = false, typ = "root", handy = false } = {}) {
@@ -23,6 +23,7 @@ function portal({ offen = false, typ = "root", handy = false } = {}) {
   };
   const dispatch = (name: string, wert: any) => {
     aufrufe.push([name, wert]);
+    if (name !== "Menu/changeCurrentComponent") return;
     menue.typ = wert.type;
     menue.name = wert.props.name;
     if (wert.props.closeOppositeMenu) menue.offen.mainMenu = false;
@@ -56,7 +57,7 @@ describe("p2d2Bereich: Leiste", () => {
     for (const offen of [false, true]) {
       const p = portal({ offen });
       p.tu("oeffne", PUNKT);
-      p.tu("oeffne", { ...PUNKT, name: "Einwände" });
+      p.tu("oeffne", { ...PUNKT, name: "Erste Prüfung" });
       p.menue.typ = "root";
       p.tu("verlasse");
       expect(p.menue.offen.secondaryMenu).toBe(offen);
@@ -90,6 +91,17 @@ describe("p2d2Bereich: Leiste", () => {
     expect(p.menue.name).toBe("Offener Export");
   });
 
+  it("reicht einen Kategorie-Link an die Auswahl weiter und gibt auf dem Handy die Karte frei", () => {
+    const ziel = { kommuneSlug: "koeln", kategorieSlug: "grabflure" };
+    for (const handy of [false, true]) {
+      const p = portal({ handy });
+      p.tu("oeffne", PUNKT);
+      p.tu("zeigeKategorie", ziel);
+      expect(p.aufrufe.at(-1)).toEqual(["Modules/P2d2Selector/zeige", ziel]);
+      expect(p.menue.offen).toEqual(handy ? { mainMenu: false, secondaryMenu: false } : { mainMenu: true, secondaryMenu: true });
+    }
+  });
+
   it("ist vor p2d2Selector registriert und nimmt der Karte keine Klicks", () => {
     expect(JSON.parse(lies("supplement/masterportal/addons/addonsConf.json")).p2d2Bereich).toEqual({ type: "tool" });
     expect(lies("supplement/masterportal/portal/config.js.template")).toMatch(/addons:.*"p2d2Bereich", "p2d2Selector"/);
@@ -106,7 +118,7 @@ describe("Fenster für Seiten mit eigener Karte", () => {
   });
 
   it("lässt Listen und Formulare in der Leiste", () => {
-    for (const p of ["/verwaltung/arbeitseinheiten", "/verwaltung/veroeffentlichung", "/qs/1", "/qs/2", "/export", "/export/12", "/feeds/de-Köln/grab.atom", "/qs/3/grab/1"]) expect(objektFenster(p), p).toBeNull();
+    for (const p of ["/verwaltung/kategorien", "/verwaltung/veroeffentlichung", "/qs/1", "/qs/2", "/export", "/export/12", "/feeds/de-Köln/grab.atom", "/qs/3/grab/1"]) expect(objektFenster(p), p).toBeNull();
   });
 
   it("öffnet so groß wie der Editor aus dem Portal", () => {

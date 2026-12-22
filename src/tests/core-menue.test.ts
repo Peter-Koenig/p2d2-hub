@@ -13,7 +13,7 @@ const alle = ["verwaltung", "osm", "qs1_reviewer", "qs2_reviewer", "export_admin
 
 describe("menuesFuer", () => {
   it("zeigt nur die Menüs der eigenen Gruppen", () => {
-    expect(pfade("verwaltung")).toEqual([["Verwaltung", ["/verwaltung", "/verwaltung/arbeitseinheiten", "/verwaltung/veroeffentlichung", "/qs/2"]]]);
+    expect(pfade("verwaltung")).toEqual([["Verwaltung", ["/verwaltung", "/verwaltung/kategorien"]]]);
     expect(pfade("osm")).toEqual([["OSM", ["/osm", "/qs/2"]]]);
     expect(pfade("osm", "qs1_reviewer", "qs2_reviewer", "export_admin")).toEqual([["OSM", ["/osm", "/qs/1", "/qs/2", "/export"]]]);
     expect(pfade("osm", "verwaltung").map(([name]) => name)).toEqual(["Verwaltung", "OSM"]);

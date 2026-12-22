@@ -73,6 +73,21 @@ for (const kategorie of kategorien) {
         } from "../utils/tab-persistence";
         import { EventConsole } from "../components/EventConsole";
         import { initializeCrossWindowBridge } from "../utils/cross-window-events";
+        import { mapState } from "../utils/map-state";
+
+        // Link auf eine Kategorie (/?kommune=koeln&kategorie=grabflure): dieselben
+        // Klicks wie auf die Kacheln, sobald die letzte Auswahl wiederhergestellt ist
+        addEventListener("load", () => {
+            const wunsch = new URLSearchParams(location.search);
+            const kommune = wunsch.get("kommune");
+            const kategorie = wunsch.get("kategorie");
+            const waehle = (merkmal: string, slug: string) =>
+                document.querySelector<HTMLElement>(`[${merkmal}="${CSS.escape(slug)}"]`)?.click();
+            setTimeout(() => {
+                if (kommune && mapState.getSelectedKommune()?.slug !== kommune) waehle("data-kommune-slug", kommune);
+                if (kategorie && mapState.getSelectedCategory() !== kategorie) waehle("data-category-slug", kategorie);
+            }, 300);
+        });
 
         // Tab-Umschaltung
         const tabButtons = document.querySelectorAll(".tab-button");

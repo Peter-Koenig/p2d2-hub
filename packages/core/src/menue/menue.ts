@@ -29,10 +29,8 @@ const MENUES: readonly (Omit<Menue, "punkte"> & { punkte: readonly (MenuePunkt &
     name: "Verwaltung",
     punkte: [
       { name: "Übersicht", pfad: "/verwaltung", nichtImPortal: true },
-      { name: "Arbeitseinheiten", pfad: "/verwaltung/arbeitseinheiten" },
-      { name: "Veröffentlichung", pfad: "/verwaltung/veroeffentlichung" },
+      { name: "Kategorien (intern)", pfad: "/verwaltung/kategorien" },
       ERSTE_PRUEFUNG,
-      { name: "Einwände", pfad: "/qs/2" },
     ],
   },
   {
