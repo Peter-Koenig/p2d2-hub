@@ -111,7 +111,8 @@ const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>
     showChoice: (args: any) => dialoge.push(args),
   } as any);
   const klick = async (x: number, y: number, drawn: any[] = []) => {
-    const hits = collectHits({ surface: source.getFeaturesAtCoordinate([x * GRAD, y * GRAD]), drawn });
+    const coordinate = [x * GRAD, y * GRAD];
+    const hits = collectHits({ coordinate, surface: source.getFeaturesAtCoordinate(coordinate), drawn });
     flow.handle(get("gebietKlick")(hits), layerConfig);
     await lade();
   };
@@ -205,12 +206,30 @@ describe("Gebiete: Kommune bis Arbeitseinheit", () => {
   it("setzt Rolle und Beschriftung nach einem Projektionswechsel neu, ohne erneut zu zoomen", async () => {
     const w = welt(gebiete);
     await w.waehle("friedhoefe");
-    w.context.dispatch("weiter", { gebiet: w.get("gebietKlick")(collectHits({ surface: w.source.getFeaturesAtCoordinate([2 * GRAD, 2 * GRAD]), drawn: [] })).gebiet, klasse: "grab" });
+    w.context.dispatch("weiter", { gebiet: w.get("gebietKlick")(collectHits({ coordinate: [2 * GRAD, 2 * GRAD], surface: w.source.getFeaturesAtCoordinate([2 * GRAD, 2 * GRAD]), drawn: [] })).gebiet, klasse: "grab" });
     await w.lade();
     w.source.refresh();
     await w.lade();
     expect(w.source.getFeatures().every((f) => typeof f.get(ROLLE) === "string")).toBe(true);
     expect(w.view.animate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Treffer neben den Flächen", () => {
+  it("ordnet die gezeichneten Gebiete nach dem Abstand zum Klick", async () => {
+    const w = welt(gebiete);
+    await w.waehle("friedhoefe");
+    const alle = w.source.getFeatures();
+    const abstand = (id: number, [x, y]: number[]) => {
+      const p = alle.find((f) => f.get("gebiet_id") === id)!.getGeometry()!.getClosestPoint([x, y]);
+      return Math.hypot(p[0] - x, p[1] - y);
+    };
+    const coordinate = [-5 * GRAD, -5 * GRAD];
+    for (const drawn of [alle, [...alle].reverse()]) {
+      const abstaende = collectHits({ coordinate, surface: [], drawn }).beschriftungen.map((e: any) => abstand(e.gebiet_id, coordinate));
+      expect(abstaende.length).toBeGreaterThan(1);
+      expect(abstaende).toEqual([...abstaende].sort((a, b) => a - b));
+    }
   });
 });
 

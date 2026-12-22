@@ -9,7 +9,8 @@
 import { Map as OLMap } from "ol";
 import type Feature from "ol/Feature";
 import type { FeatureLike } from "ol/Feature";
-import type { Coordinate } from "ol/coordinate";
+import { distance, type Coordinate } from "ol/coordinate";
+import Geometry from "ol/geom/Geometry";
 import type { Pixel } from "ol/pixel";
 import { getArea } from "ol/extent";
 import VectorLayer from "ol/layer/Vector";
@@ -112,7 +113,13 @@ export class WFSLayerManager {
     const { pfad } = this.ansicht;
     if (!pfad) return null;
     const flaechen = this.source.getFeaturesAtCoordinate(coordinate);
-    const beschriftet = this.map.getFeaturesAtPixel(pixel, { hitTolerance: 4 });
+    const abstand = (f: FeatureLike) => {
+      const g = f.getGeometry();
+      return g instanceof Geometry ? distance(g.getClosestPoint(coordinate), coordinate) : Infinity;
+    };
+    const beschriftet = this.map
+      .getFeaturesAtPixel(pixel, { hitTolerance: 4 })
+      .sort((a, b) => abstand(a) - abstand(b));
     const id = gebietAmZeiger(
       pfad,
       flaechen.flatMap((f) => {

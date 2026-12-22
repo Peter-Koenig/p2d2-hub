@@ -232,8 +232,9 @@ export function ebenenHinweis(pfad, kinder) {
 /**
  * `gebiet_id` unter dem Zeiger. Zuerst zählt die Fläche, bei Überlappung die
  * kleinste: Beschriftungen ragen über Nachbargebiete und dürfen deren Klick
- * nicht abfangen. Danach zählen Beschriftung und Rand, zuletzt das angezeigte
- * Gebiet selbst.
+ * nicht abfangen. Danach zählen Beschriftung und Rand, das nächstgelegene Gebiet
+ * zuerst, und zuletzt das angezeigte Gebiet selbst.
+ * @param beschriftungen aufsteigend nach dem Abstand der Fläche zum Zeiger
  */
 export function gebietAmZeiger(pfad, flaechen, beschriftungen) {
     const angezeigt = aktuelleStufe(pfad).gebiet.gebietId;

@@ -10,12 +10,18 @@
 
 /**
  * Treffer am Klickpunkt, getrennt nach Fläche und Zeichnung: Beschriftungen
- * ragen über Nachbargebiete, deshalb zählt die Fläche zuerst.
- * @param {{surface: Object[], drawn: Object[]}} hits OL-Features, deren Fläche den Punkt enthält, und dort gezeichnete.
+ * ragen über Nachbargebiete, deshalb zählt die Fläche zuerst und unter den
+ * Beschriftungen die des nächstgelegenen Gebiets.
+ * @param {{coordinate: number[], surface: Object[], drawn: Object[]}} hits Klickpunkt, OL-Features, deren Fläche ihn enthält, und dort gezeichnete.
  * @returns {{flaechen: {eigenschaften: Object, groesse: number}[], beschriftungen: Object[]}} Eingabe für gebietKlick.
  */
-export function collectHits ({surface, drawn}) {
-    const isGebiet = feature => Number.isInteger(feature.get("gebiet_id"));
+export function collectHits ({coordinate, surface, drawn}) {
+    const isGebiet = feature => Number.isInteger(feature.get("gebiet_id")),
+        distance = feature => {
+            const [x, y] = feature.getGeometry().getClosestPoint(coordinate);
+
+            return Math.hypot(x - coordinate[0], y - coordinate[1]);
+        };
 
     return {
         flaechen: surface.filter(isGebiet).map(feature => {
@@ -23,7 +29,9 @@ export function collectHits ({surface, drawn}) {
 
             return {eigenschaften: feature.getProperties(), groesse: (maxX - minX) * (maxY - minY)};
         }),
-        beschriftungen: drawn.filter(isGebiet).map(feature => feature.getProperties())
+        beschriftungen: drawn.filter(isGebiet)
+            .sort((a, b) => distance(a) - distance(b))
+            .map(feature => feature.getProperties())
     };
 }
 

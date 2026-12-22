@@ -160,6 +160,7 @@ function register (map, layers) {
             return;
         }
         const hits = collectHits({
+            coordinate: event.coordinate,
             surface: source.getFeaturesAtCoordinate(event.coordinate),
             drawn: map.getFeaturesAtPixel(event.pixel, {layerFilter: l => l === layer, hitTolerance: HIT_TOLERANCE})
         });
