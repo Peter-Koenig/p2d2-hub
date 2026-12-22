@@ -1,0 +1,165 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Freigaben je Kommune und Klasse, Zustimmung der OSM-Gruppe, Sperrvermerke
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/editor.css";
+import { KLASSEN } from "@p2d2/core/klassen";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { ladeFreigaben, type Freigabe } from "@p2d2/core/veroeffentlichung";
+import { protokolliere } from "../../lib/editor/route";
+import { leseKontext } from "../../lib/editor/umgebung";
+import { kommunenVon, leseVeroeffentlichung } from "../../lib/editor/zugriff";
+import { getAllKommunen } from "../../utils/kommune-utils";
+
+const { user, isAuthenticated } = Astro.locals;
+if (!isAuthenticated || user.isAnonymous) return Astro.redirect("/");
+const eigene = kommunenVon(user).map((w) => w.normalize("NFC"));
+const kommunen = (await getAllKommunen())
+  .map((k) => ({ wpName: k.wpName.normalize("NFC"), titel: k.title }))
+  .filter((k) => leseVeroeffentlichung(Astro, k.wpName).darfOsm || eigene.includes(k.wpName));
+const kommune = kommunen.find((k) => k.wpName === Astro.url.searchParams.get("kommune")?.normalize("NFC")) ?? kommunen[0];
+if (!kommune) return Astro.redirect("/");
+const rechte = leseVeroeffentlichung(Astro, kommune.wpName);
+if (!rechte.darfKommune && !rechte.darfOsm && !rechte.darfSperren) return Astro.redirect("/");
+
+let freigaben: Freigabe[] = [];
+let stoerung = "";
+try {
+  freigaben = await ladeFreigaben(leseKontext(), kommune.wpName, rechte);
+} catch (e) {
+  if (!(e instanceof ApiFehler)) throw e;
+  protokolliere("Freigaben", e);
+  stoerung = e.message;
+  Astro.response.status = e.status;
+}
+const pfad = encodeURIComponent(kommune.wpName);
+const FELD = "block w-full border border-gray-400 rounded-md bg-white px-3 py-2 text-base disabled:bg-gray-50 disabled:text-gray-700";
+const HAUPT = "px-4 py-2 rounded-md text-white bg-green-700 hover:bg-green-800 disabled:opacity-45";
+const sperrbar = KLASSEN.map((k) => ({ featureType: k.featureType, label: k.labelMehrzahl, attribute: k.attribute.filter((a) => a.klasse !== "intern").map(({ name, label }) => ({ name, label })) }));
+---
+
+<BaseLayout title="Freigaben und Sperrvermerke | p2d2">
+  <section class="w-full max-w-4xl mx-auto px-6 py-10">
+    <h1 class="font-poppins font-bold text-3xl text-gray-900 mb-2">Freigaben und Sperrvermerke</h1>
+    <p class="text-gray-700 mb-6">Die Kommune entscheidet, welche Daten öffentlich sind. Nach OpenStreetMap gehen sie erst, wenn auch die lokale OSM-Gruppe zugestimmt hat. Jede Änderung wird protokolliert.</p>
+    {stoerung && <p role="alert" class="mb-6 p-3 rounded-md bg-red-50 text-red-800">{stoerung}</p>}
+
+    {kommunen.length > 1 && (
+      <form class="flex flex-wrap items-end gap-4 mb-6">
+        <label class="text-sm text-gray-700">
+          <span class="block">Kommune</span>
+          <select name="kommune" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+            {kommunen.map((k) => <option value={k.wpName} selected={k === kommune}>{k.titel}</option>)}
+          </select>
+        </label>
+        <button class={HAUPT}>Anzeigen</button>
+      </form>
+    )}
+
+    {freigaben.map((f) => (
+      <article class="mb-6 p-6 bg-white rounded-xl border border-gray-200" aria-labelledby={`vf-${f.featureType}`} data-klasse={f.featureType} data-stand={f.stand ?? ""}>
+        <h2 id={`vf-${f.featureType}`} class="font-poppins font-bold text-xl text-gray-900">{f.klasse}, {kommune.titel}</h2>
+        {f.demodaten && <p class="mt-1"><span class="px-2 py-0.5 rounded text-sm bg-amber-50 text-amber-900">Demodaten, gehen nie nach OpenStreetMap</span></p>}
+
+        <form data-teil="kommune" class="mt-4">
+          <fieldset disabled={!f.darfKommune} class="space-y-3">
+            <legend class="font-semibold text-gray-900 mb-1">Freigabe der Kommune</legend>
+            <label class="flex items-center gap-2 text-gray-900"><input type="checkbox" name="frei" checked={f.kommune.frei} class="size-5" /> Die Daten dürfen veröffentlicht werden</label>
+            <label class="block text-sm text-gray-700">Beleg, z. B. Beschluss mit Datum
+              <input name="beleg" value={f.kommune.beleg ?? ""} maxlength="500" class={FELD} />
+            </label>
+            <label class="block text-sm text-gray-700">Datenlizenz (freiwillig)
+              <input name="datenlizenz" value={f.kommune.datenlizenz ?? ""} maxlength="500" class={FELD} />
+            </label>
+            <label class="block text-sm text-gray-700">Beschwerdestelle, öffentlich sichtbar
+              <input name="beschwerdestelle" value={f.kommune.beschwerdestelle} required maxlength="500" class={FELD} />
+            </label>
+            {f.darfKommune && <button class={HAUPT}>Freigabe speichern</button>}
+          </fieldset>
+        </form>
+
+        {f.osmAttribute.length > 0 && !f.demodaten && (
+          <form data-teil="osm" class="mt-6 pt-4 border-t border-gray-200">
+            <fieldset disabled={!f.darfOsm} class="space-y-3">
+              <legend class="font-semibold text-gray-900 mb-1">Zustimmung der lokalen OSM-Gruppe</legend>
+              <label class="flex items-center gap-2 text-gray-900"><input type="checkbox" name="frei" checked={f.osm.frei} class="size-5" /> Die Daten dürfen nach OpenStreetMap</label>
+              <label class="block text-sm text-gray-700">Link auf die Absprache
+                <input type="url" name="beleg" value={f.osm.beleg ?? ""} maxlength="500" pattern="https://.+" title="Adresse, die mit https:// beginnt" placeholder="https://" class={FELD} />
+              </label>
+              <div role="group" aria-label="Vereinbarte Angaben" class="flex flex-wrap gap-x-5 gap-y-1">
+                <span class="w-full text-sm text-gray-700">Vereinbarte Angaben. Was hier fehlt, steht nicht in der Datei für OpenStreetMap.</span>
+                {f.osmAttribute.map((a) => (
+                  <label class="flex items-center gap-2 text-gray-900"><input type="checkbox" name="attribute" value={a.name} checked={f.osm.attribute.includes(a.name)} class="size-5" /> {a.label} <code class="text-sm text-gray-700">{a.tag}</code></label>
+                ))}
+              </div>
+              {f.darfOsm && <button class={HAUPT}>Zustimmung speichern</button>}
+            </fieldset>
+          </form>
+        )}
+        {f.offeneExporte > 0 && <p class="mt-3 text-gray-700">{f.offeneExporte === 1 ? "Ein Export ist" : `${f.offeneExporte} Exporte sind`} noch offen. Solange lässt sich die Zustimmung nicht zurücknehmen.</p>}
+        <p data-erfolg role="status" class="mt-3 text-green-800 empty:hidden"></p>
+        <p data-fehler role="alert" class="mt-3 text-red-800 empty:hidden"></p>
+        <p data-feed class="mt-3 text-sm text-gray-700" hidden={!f.kommune.frei}>Feed der freigegebenen Daten: <a class="text-blue-700 underline break-all" href={`/feeds/${pfad}/${f.featureType}.atom`}>/feeds/{kommune.wpName}/{f.featureType}.atom</a></p>
+      </article>
+    ))}
+
+    {rechte.darfSperren && !stoerung && (
+      <section id="sv" class="p-6 bg-white rounded-xl border border-gray-200" aria-labelledby="sv-titel">
+        <h2 id="sv-titel" class="font-poppins font-bold text-xl text-gray-900 mb-2">Sperrvermerke</h2>
+        <p class="text-gray-700 mb-4">Ein Sperrvermerk nimmt ein Objekt oder einzelne Angaben sofort aus allen öffentlichen Daten von p2d2 und aus künftigen Exporten. Was schon in OpenStreetMap steht, muss dort geändert werden.</p>
+        <form id="sv-suche" class="flex flex-wrap items-end gap-4">
+          <label class="text-sm text-gray-700">
+            <span class="block">Klasse</span>
+            <select name="klasse" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+              {sperrbar.map((k) => <option value={k.featureType}>{k.label}</option>)}
+            </select>
+          </label>
+          <label class="flex-1 min-w-48 text-sm text-gray-700">Objekt suchen, z. B. nach Nummer oder Name
+            <input type="search" name="text" required minlength="2" maxlength="200" class={FELD} />
+          </label>
+          <button class={HAUPT}>Suchen</button>
+        </form>
+        <p id="sv-stand" role="status" class="mt-3 text-gray-700 empty:hidden"></p>
+        <p id="sv-fehler" role="alert" class="mt-3 text-red-800 empty:hidden"></p>
+        <ul id="sv-treffer" class="sv-liste"></ul>
+        <h3 id="sv-liste-titel" class="mt-6 font-semibold text-gray-900" tabindex="-1"></h3>
+        <ul id="sv-liste" class="sv-liste"></ul>
+      </section>
+    )}
+  </section>
+
+  <dialog id="vf-ende" class="ed-dialog" aria-labelledby="vf-ende-titel">
+    <h2 id="vf-ende-titel">Freigabe zurücknehmen?</h2>
+    <p>Die Daten dieser Klasse verschwinden sofort aus allen öffentlichen Ansichten und aus dem Feed. Auch die Zustimmung der OSM-Gruppe endet. Sie muss danach neu erfasst werden.</p>
+    <form method="dialog" class="ed-knoepfe"><button value="">Abbrechen</button><button value="ja" class="ed-gefahr">Zurücknehmen</button></form>
+  </dialog>
+  <dialog id="sv-dialog" class="ed-dialog" aria-labelledby="sv-dialog-titel">
+    <h2 id="sv-dialog-titel"></h2>
+    <form method="dialog" id="sv-form">
+      <fieldset class="my-3 space-y-1">
+        <legend class="font-semibold">Was soll gesperrt werden?</legend>
+        <label class="flex items-center gap-2"><input type="radio" name="umfang" value="alles" checked class="size-5" /> Das ganze Objekt</label>
+        <label class="flex items-center gap-2"><input type="radio" name="umfang" value="teil" class="size-5" /> Nur einzelne Angaben</label>
+        <div id="sv-attribute" class="pl-7 flex flex-wrap gap-x-5 gap-y-1" hidden></div>
+      </fieldset>
+      <label class="block text-sm text-gray-700">Grund (freiwillig, ohne Namen und andere persönliche Angaben)
+        <input name="grund" maxlength="500" class={FELD} />
+      </label>
+      <p id="sv-dialog-fehler" role="alert" class="mt-3 text-red-800 empty:hidden"></p>
+      <div class="ed-knoepfe"><button value="" formnovalidate>Abbrechen</button><button value="ja" class="ed-haupt">Sperren</button></div>
+    </form>
+  </dialog>
+  <script type="application/json" id="vf-daten" set:html={JSON.stringify({ kommune: kommune.wpName, klassen: sperrbar }).replaceAll("<", "\\u003c")} />
+</BaseLayout>
+
+<script>
+  import { verbindeFreigaben, verbindeSperrvermerke } from "../../components/veroeffentlichung";
+  verbindeFreigaben();
+  void verbindeSperrvermerke();
+</script>
+
+<style is:global>
+  .sv-liste > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.625rem 0; border-bottom: 1px solid #e5e7eb; overflow-wrap: anywhere; }
+  .sv-liste button { padding: 0.25rem 0.75rem; border: 1px solid #94a3b8; border-radius: 0.375rem; cursor: pointer; }
+</style>

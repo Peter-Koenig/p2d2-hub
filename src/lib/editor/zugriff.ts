@@ -19,7 +19,7 @@ const leseToken = (cookies: APIContext["cookies"]) => {
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 };
 
-const kommunenVon = (user: APIContext["locals"]["user"]) =>
+export const kommunenVon = (user: APIContext["locals"]["user"]) =>
   (user.memberships ?? []).flatMap((m) => (m.type === "kommune" && m.wp_name ? [m.wp_name] : []));
 
 /** Rechte in der zweiten Prüfung; sie hängen an verschiedenen Rollen. */
