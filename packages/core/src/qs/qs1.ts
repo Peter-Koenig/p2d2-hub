@@ -12,7 +12,7 @@ import { ApiFehler } from "../sitzungen/fehler";
 import type { Aufrufer } from "../sitzungen/rechte";
 import { abfrage, ladeEinheit, normSql, tab, type Kontext } from "../sitzungen/sitzung";
 import { quoteIdent } from "../workflow/utils";
-import { QS_ERGEBNISSE, type QsAnsicht, type QsAufgabe, type QsEntscheidung, type QsHinweis, type QsMangel, type QsStand } from "./typen";
+import { QS_ERGEBNISSE, type QsAnsicht, type QsAufgabe, type QsEntscheidung, type QsHinweis, type QsMangel, type QsStand, type QsVergleich } from "./typen";
 
 const MAX_AUFGABEN = 500;
 const MAX_MAENGEL = 200;
@@ -38,22 +38,28 @@ export function pruefeQs1Recht(aufrufer: Aufrufer): string {
   return akteur;
 }
 
-/** Einheiten in der QS-1 mit freigegebenen Daten; $1 Person, $2 Hash des Tokens. */
-const aufgabenSql = (k: Kontext, spalten = "") => `
-  SELECT e.feature_type, c.label, e.einheit_id, e.bezeichnung, k.wp_name, e.state, v.version_nr, v.created_at, v.anzahl_geaendert, v.anzahl,
-         m.n AS meldungen, ${quoteIdent(k.schema)}.wf_eigener_beitrag(e.feature_type, e.einheit_id, $1, $2) AS eigene,
-         EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_pruefungen")} p JOIN ${tab(k, "wf_versionen")} x USING (feature_type, einheit_id, version_nr)
-                  WHERE p.ergebnis = 'vandalismus' AND x.akteur = v.akteur) AS vorbelastet,
-         EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_maengel")} q
-                  WHERE q.feature_type = e.feature_type AND q.einheit_id = e.einheit_id AND q.erledigt_am IS NULL) AS nachpruefung${spalten}
+/** Einheiten mit einer Version in der QS, deren Daten die Kommune freigegeben hat (f). */
+export const einheitenSql = (k: Kontext, spalten: string, verbunden = "") => `
+  SELECT e.feature_type, c.label, e.einheit_id, e.bezeichnung, k.wp_name, e.state, v.version_nr, v.created_at, v.anzahl_geaendert, v.anzahl, v.kommentar,
+         coalesce(e.freigegeben_version_nr, 0) AS vergleich, ${spalten}
     FROM ${tab(k, "wf_arbeitseinheiten")} e
     JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
     JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
     JOIN ${tab(k, "wf_veroeffentlichungsfreigaben")} f ON f.kommune_id = e.kommune_id AND f.feature_type = e.feature_type AND f.kommune_frei
     JOIN ${tab(k, "wf_versionen")} v ON v.feature_type = e.feature_type AND v.einheit_id = e.einheit_id AND v.version_nr = e.qs_version_nr
-   CROSS JOIN LATERAL (SELECT count(*)::int AS n, coalesce(bool_or(x.gemeldet_von = $1), false) AS eigene FROM ${tab(k, "wf_meldungen")} x
-                        WHERE x.feature_type = e.feature_type AND x.einheit_id = e.einheit_id AND x.version_nr = v.version_nr AND x.erledigt_am IS NULL) m
-   WHERE e.state IN ('qs1_ausstehend', 'gesperrt')`;
+    ${verbunden}`;
+
+/** $1 Person, $2 Hash des Tokens. */
+const aufgabenSql = (k: Kontext) => `${einheitenSql(
+  k,
+  `m.n AS meldungen, m.eigene AS gemeldet, ${quoteIdent(k.schema)}.wf_eigener_beitrag(e.feature_type, e.einheit_id, $1, $2) AS eigene,
+         EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_pruefungen")} p JOIN ${tab(k, "wf_versionen")} x USING (feature_type, einheit_id, version_nr)
+                  WHERE p.ergebnis = 'vandalismus' AND x.akteur = v.akteur) AS vorbelastet,
+         EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_maengel")} q
+                  WHERE q.feature_type = e.feature_type AND q.einheit_id = e.einheit_id AND q.erledigt_am IS NULL) AS nachpruefung`,
+  `CROSS JOIN LATERAL (SELECT count(*)::int AS n, coalesce(bool_or(x.gemeldet_von = $1), false) AS eigene FROM ${tab(k, "wf_meldungen")} x
+                        WHERE x.feature_type = e.feature_type AND x.einheit_id = e.einheit_id AND x.version_nr = v.version_nr AND x.erledigt_am IS NULL) m`,
+)} WHERE e.state IN ('qs1_ausstehend', 'gesperrt')`;
 
 const alsAufgabe = (z: any): QsAufgabe => ({
   featureType: z.feature_type,
@@ -117,22 +123,32 @@ function vergleichSql(k: Kontext, klasse: FeatureKlasse, attribute: AttributBesc
 export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: string, einheitId: number): Promise<QsAnsicht> {
   const akteur = pruefeAnmeldung(aufrufer);
   const { klasse } = await ladeEinheit(k, featureType, einheitId, "offen");
-  const o = klassenObjekte(klasse);
-  const [e] = await abfrage(
-    k,
-    `${aufgabenSql(k, `, v.kommentar, coalesce(e.freigegeben_version_nr, 0) AS vergleich, m.eigene AS gemeldet, ST_AsGeoJSON(e.gebiet, 9) AS grenze`)}
-        AND e.feature_type = $3 AND e.einheit_id = $4`,
-    [akteur, aufrufer.tokenHash, featureType, einheitId],
-  );
+  const [e] = await abfrage(k, `${aufgabenSql(k)} AND e.feature_type = $3 AND e.einheit_id = $4`, [akteur, aufrufer.tokenHash, featureType, einheitId]);
   if (!e) throw new ApiFehler(409, "ZUSTAND_UNZULAESSIG", "Diese Arbeitseinheit wartet nicht auf die erste Prüfung.");
+  const [vergleich, maengel] = await Promise.all([ladeVergleich(k, klasse, e), ladeMaengel(k, featureType, einheitId)]);
+  return {
+    ...vergleich,
+    zustand: e.state,
+    darfEntscheiden: aufrufer.person!.berechtigt && !e.eigene,
+    eigene: e.eigene,
+    vorbelastet: e.vorbelastet,
+    meldungen: e.meldungen,
+    gemeldet: e.gemeldet,
+    maengel,
+    pruefpunkte: pruefpunkte(klasse),
+  };
+}
 
+/** `e` ist eine Zeile aus `einheitenSql`. */
+export async function ladeVergleich(k: Kontext, klasse: FeatureKlasse, e: any): Promise<QsVergleich> {
+  const o = klassenObjekte(klasse);
   const attribute = klasse.attribute.filter((a) => a.klasse !== "intern");
   const anders = attribute.map((a) => `${normSql(a, `x.n_${a.name}`)} IS DISTINCT FROM ${normSql(a, `x.a_${a.name}`)}`);
   const flaechig = klasse.geometrie.endsWith("Polygon");
   const basis = `WITH x AS MATERIALIZED (${vergleichSql(k, klasse, attribute)}),
     y AS MATERIALIZED (SELECT x.*, ARRAY[${anders.join(", ")}] AS anders FROM x)`;
-  const werte = [einheitId, e.version_nr, e.vergleich];
-  const [geaendert, uebrige, [gesamt], befunde, maengel] = await Promise.all([
+  const werte = [e.einheit_id, e.version_nr, e.vergleich];
+  const [geaendert, uebrige, [gesamt], befunde] = await Promise.all([
     abfrage(
       k,
       `${basis}
@@ -155,18 +171,18 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
     abfrage(k, `${basis} SELECT ST_AsGeoJSON(neu, 9) AS json, count(*)::int AS n FROM y WHERE NOT verlegt AND NOT true = ANY (anders) GROUP BY neu`, werte),
     abfrage(
       k,
-      `SELECT ARRAY[ST_XMin(r.box), ST_YMin(r.box), ST_XMax(r.box), ST_YMax(r.box)] AS ausdehnung, r.n - r.einzeln AS stapel
+      `SELECT ARRAY[ST_XMin(r.box), ST_YMin(r.box), ST_XMax(r.box), ST_YMax(r.box)] AS ausdehnung, r.n - r.einzeln AS stapel,
+              (SELECT ST_AsGeoJSON(gebiet, 9) FROM ${tab(k, "wf_arbeitseinheiten")} WHERE einheit_id = $1) AS grenze
          FROM (SELECT ST_Extent(g.geom) AS box, sum(g.n)::int AS n, (count(*) FILTER (WHERE g.n = 1))::int AS einzeln
                  FROM (SELECT geom, count(*) AS n FROM ${tab(k, o.versionen)} WHERE einheit_id = $1 AND version_nr = $2 GROUP BY geom) g) r`,
-      [einheitId, e.version_nr],
+      [e.einheit_id, e.version_nr],
     ),
     abfrage(
       k,
       `SELECT b.feature_id AS id, b.art FROM ${tab(k, "wf_befunde")} b JOIN ${tab(k, "wf_einheit_mitglieder")} m USING (feature_type, feature_id)
         WHERE m.feature_type = $1 AND m.einheit_id = $2 ORDER BY b.art`,
-      [featureType, einheitId],
+      [klasse.featureType, e.einheit_id],
     ),
-    ladeMaengel(k, featureType, einheitId),
   ]);
 
   const befundeJe = new Map<string, QsHinweis[]>();
@@ -181,13 +197,17 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
     ),
   });
   return {
-    ...alsAufgabe(e),
+    featureType: klasse.featureType,
+    einheitId: e.einheit_id,
+    bezeichnung: e.bezeichnung,
+    kommune: e.wp_name,
+    versionNr: e.version_nr,
     vergleichVersionNr: e.vergleich,
+    eingereicht: new Date(e.created_at).toISOString(),
     kommentar: e.kommentar,
+    anzahl: e.anzahl,
     imStapel: gesamt.stapel,
-    darfEntscheiden: aufrufer.person!.berechtigt && !e.eigene,
-    gemeldet: e.gemeldet,
-    grenze: e.grenze && JSON.parse(e.grenze),
+    grenze: gesamt.grenze && JSON.parse(gesamt.grenze),
     ausdehnung: gesamt.ausdehnung,
     geaendert: geaendert.map((z) => ({
       id: z.id,
@@ -206,14 +226,12 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
       ],
     })),
     unveraendert: uebrige.map((z) => ({ geometrie: JSON.parse(z.json), anzahl: z.n })),
-    maengel,
-    pruefpunkte: pruefpunkte(klasse),
   };
 }
 
-const istVersion = (wert: unknown): wert is number => Number.isInteger(wert) && (wert as number) > 0 && (wert as number) < 2 ** 31;
+export const istVersion = (wert: unknown): wert is number => Number.isInteger(wert) && (wert as number) > 0 && (wert as number) < 2 ** 31;
 
-function kommentarOder422(wert: unknown, feld: string): string | null {
+export function textOder422(wert: unknown, feld: string): string | null {
   const text = pruefeText(wert, 500);
   if ("grund" in text) throw new ApiFehler(422, "KOMMENTAR_UNGUELTIG", `${feld}: ${text.grund}.`);
   return text.wert;
@@ -237,9 +255,9 @@ export function pruefeEntscheidung(klasse: Pick<FeatureKlasse, "osm">, body: unk
       throw new ApiFehler(422, "MAENGEL_FEHLEN", `Bitte einen bis ${MAX_MAENGEL} Mängel beschreiben.`);
     }
     for (const m of maengel as (Partial<QsMangel> | null)[]) {
-      const beschreibung = kommentarOder422(m?.beschreibung, "Mangel");
+      const beschreibung = textOder422(m?.beschreibung, "Mangel");
       const feature = m?.feature ?? null;
-      if (!beschreibung || !punkte.includes(m!.punkt!) || !(feature === null || (typeof feature === "string" && /^[0-9a-f-]{36}$/.test(feature)))) {
+      if (!beschreibung || !punkte.includes(m!.punkt!) || !(feature === null || istFeatureId(feature))) {
         throw new ApiFehler(422, "MAENGEL_FEHLEN", "Jeder Mangel braucht einen Prüfpunkt und eine Beschreibung.");
       }
       liste.push({ feature, punkt: m!.punkt!, beschreibung });
@@ -249,23 +267,28 @@ export function pruefeEntscheidung(klasse: Pick<FeatureKlasse, "osm">, body: unk
     versionNr,
     ergebnis: ergebnis as QsEntscheidung["ergebnis"],
     checkliste: ergebnis === "bestanden" ? Object.fromEntries(punkte.map((p) => [p, true as const])) : {},
-    kommentar: kommentarOder422(kommentar, "Kommentar"),
+    kommentar: textOder422(kommentar, "Kommentar"),
     maengel: liste,
   };
 }
 
-export async function entscheide(k: Kontext, aufrufer: Aufrufer, featureType: string, einheitId: number, body: unknown): Promise<{ zustand: string }> {
-  const akteur = pruefeQs1Recht(aufrufer);
-  const { klasse } = await ladeEinheit(k, featureType, einheitId, "offen");
-  const e = pruefeEntscheidung(klasse, body);
-  const features = [...new Set(e.maengel.flatMap((m) => m.feature ?? []))];
+export const istFeatureId = (wert: unknown): wert is string => typeof wert === "string" && /^[0-9a-f-]{36}$/.test(wert);
+
+export async function pruefeMitglieder(k: Kontext, featureType: string, einheitId: number, features: string[]): Promise<void> {
   const [{ fremd }] = await abfrage(
     k,
     `SELECT EXISTS (SELECT 1 FROM jsonb_array_elements_text($1::text::jsonb) f WHERE NOT EXISTS (
        SELECT 1 FROM ${tab(k, "wf_einheit_mitglieder")} m WHERE m.feature_type = $2 AND m.einheit_id = $3 AND m.feature_id::text = f)) AS fremd`,
     [JSON.stringify(features), featureType, einheitId],
   );
-  if (fremd) throw new ApiFehler(422, "NICHT_MITGLIED", "Ein Mangel nennt ein Objekt, das nicht zur Arbeitseinheit gehört.");
+  if (fremd) throw new ApiFehler(422, "NICHT_MITGLIED", "Das genannte Objekt gehört nicht zur Arbeitseinheit.");
+}
+
+export async function entscheide(k: Kontext, aufrufer: Aufrufer, featureType: string, einheitId: number, body: unknown): Promise<{ zustand: string }> {
+  const akteur = pruefeQs1Recht(aufrufer);
+  const { klasse } = await ladeEinheit(k, featureType, einheitId, "offen");
+  const e = pruefeEntscheidung(klasse, body);
+  await pruefeMitglieder(k, featureType, einheitId, e.maengel.flatMap((m) => m.feature ?? []));
   const [{ zustand }] = await abfrage(
     k,
     `SELECT ${quoteIdent(k.schema)}.wf_qs1_entscheiden($1, $2, $3, $4, $5, $6, $7::text::jsonb, $8, $9::text::jsonb) AS zustand`,
@@ -295,7 +318,7 @@ export async function meldeSpam(k: Kontext, aufrufer: Aufrufer, featureType: str
     einheitId,
     versionNr,
     akteur,
-    kommentarOder422(grund, "Grund"),
+    textOder422(grund, "Grund"),
   ]);
   return { gesperrt };
 }

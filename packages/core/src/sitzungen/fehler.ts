@@ -35,7 +35,7 @@ const WF_CODES: Record<string, Abbildung> = {
   WF006: [422, "GEOMETRIE_UNGUELTIG", "Mindestens eine Geometrie ist ungültig."],
   WF007: INTERN,
   WF008: [409, "ZUSTAND_UNZULAESSIG", "Der Zustand der Arbeitseinheit erlaubt das nicht. Bitte die Ansicht neu laden."],
-  WF009: [409, "FREIGABE_FEHLT", "Die Freigabe von Kommune und OSM-Gruppe fehlt."],
+  WF009: [409, "FREIGABE_FEHLT", "Die nötige Freigabe der Kommune oder der OSM-Gruppe fehlt."],
   WF010: [409, "EINHEIT_BELEGT", "Die Arbeitseinheit wird bereits bearbeitet."],
   WF011: [409, "EINTEILUNG_IN_BENUTZUNG", "Die Einteilung ist in Benutzung."],
   WF012: [422, "MODUS_ODER_BASIS", "Modus oder Basisversion ist nicht zulässig."],

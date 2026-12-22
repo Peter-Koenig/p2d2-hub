@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// @p2d2/core — QS-1: Datenformate zwischen API und Oberfläche.
+// @p2d2/core — QS-1 und QS-2: Datenformate zwischen API und Oberfläche.
 //
 //   GET  /api/qs/1/aufgaben?kommune=&klasse=       → { aufgaben: QsAufgabe[] }
 //   GET  /api/qs/1/{klasse}/{einheit}              → QsAnsicht
@@ -70,16 +70,17 @@ export interface QsFeature {
 export interface QsMangel {
   /** `null`: betrifft die ganze Arbeitseinheit */
   feature: string | null;
-  punkt: Pruefpunkt;
+  /** `null` bei Einwänden aus der QS-2 */
+  punkt: Pruefpunkt | null;
   beschreibung: string;
 }
 
-export interface QsAnsicht {
+/** Version in der Prüfung neben dem letzten freigegebenen Stand. */
+export interface QsVergleich {
   featureType: string;
   einheitId: number;
   bezeichnung: string;
   kommune: string;
-  zustand: "qs1_ausstehend" | "gesperrt";
   versionNr: number;
   /** Letzte freigegebene Version, 0 ist der Import */
   vergleichVersionNr: number;
@@ -88,12 +89,6 @@ export interface QsAnsicht {
   anzahl: number;
   /** Features, die noch genau auf einem anderen liegen (virtueller Stapel) */
   imStapel: number;
-  darfEntscheiden: boolean;
-  eigene: boolean;
-  vorbelastet: boolean;
-  meldungen: number;
-  /** Die aufrufende Person hat diese Version schon gemeldet */
-  gemeldet: boolean;
   /** EPSG:4326; `null` bei Objekten ohne Gebiet */
   grenze: Geometrie | null;
   /** West, Süd, Ost, Nord in EPSG:4326 */
@@ -101,6 +96,16 @@ export interface QsAnsicht {
   geaendert: QsFeature[];
   /** Übrige Features als Hintergrund, gleiche Geometrien zusammengefasst */
   unveraendert: { geometrie: Geometrie; anzahl: number }[];
+}
+
+export interface QsAnsicht extends QsVergleich {
+  zustand: "qs1_ausstehend" | "gesperrt";
+  darfEntscheiden: boolean;
+  eigene: boolean;
+  vorbelastet: boolean;
+  meldungen: number;
+  /** Die aufrufende Person hat diese Version schon gemeldet */
+  gemeldet: boolean;
   /** Offene Mängel der vorigen Prüfung */
   maengel: QsMangel[];
   /** Für diese Klasse zu bestätigende Punkte */
@@ -115,4 +120,61 @@ export interface QsEntscheidung {
   kommentar?: string | null;
   /** Pflicht bei `maengel`: vollständige Liste, sie ersetzt frühere Mängel */
   maengel?: QsMangel[];
+}
+
+// ---------------------------------------------------------------------- QS-2
+//
+//   GET  /api/qs/2/einheiten?kommune=&klasse=           → { einheiten: Qs2Einheit[] }
+//   POST /api/qs/2/ankuendigung                          Qs2Ankuendigung → { endet }
+//   GET  /api/qs/2/{klasse}/{einheit}                    → Qs2Ansicht
+//   POST /api/qs/2/{klasse}/{einheit}/einwand            { versionNr, feature, beschreibung } → { id }
+//   POST /api/qs/2/{klasse}/{einheit}/einwand/{id}       { bestaetigt } → { zustand }
+//   GET  /api/umap/{kommune}/{klasse}.geojson            öffentlich: Versionen in der QS-2
+
+export interface Qs2Frist {
+  beginnt: string;
+  endet: string;
+  /** Ankündigung im Forum der OSM-Gruppe, `null` bei Demodaten */
+  url: string | null;
+}
+
+export interface Qs2Einheit {
+  featureType: string;
+  klasse: string;
+  einheitId: number;
+  bezeichnung: string;
+  kommune: string;
+  versionNr: number;
+  eingereicht: string;
+  geaendert: number;
+  anzahl: number;
+  /** Wird nicht angekündigt; die Frist ist frei wählbar */
+  demodaten: boolean;
+  /** `null`: noch nicht angekündigt */
+  frist: Qs2Frist | null;
+  einwaende: number;
+}
+
+export interface Qs2Einwand {
+  id: number;
+  feature: string | null;
+  beschreibung: string;
+  gemeldetAm: string;
+}
+
+export interface Qs2Ansicht extends QsVergleich {
+  demodaten: boolean;
+  frist: Qs2Frist | null;
+  /** Offene Einwände; solange es welche gibt, endet die Frist nicht */
+  einwaende: Qs2Einwand[];
+  darfMelden: boolean;
+  darfEntscheiden: boolean;
+}
+
+export interface Qs2Ankuendigung {
+  einheiten: { klasse: string; einheit: number; versionNr: number }[];
+  /** Pflicht außer bei Demodaten, mit https:// */
+  url?: string | null;
+  /** Vorgabe und Mindestwert 14 Tage, nur bei Demodaten kürzer */
+  minuten?: number;
 }

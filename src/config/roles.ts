@@ -34,6 +34,15 @@ export const PERMISSIONS: Record<string, string[]> = {
 
   /** Erste Prüfung entscheiden, auch Rücksetzen und Entsperren (/api/qs/1/…) */
   decideQs1: ["qs1_reviewer"],
+
+  /** Zweite Prüfung: Ankündigung erfassen und Frist starten (/api/qs/2/ankuendigung) */
+  startQs2Period: ["export_admin"],
+
+  /** Zweite Prüfung: Einwand erheben (/api/qs/2/…/einwand) */
+  reportQs2Defect: ["qs2_reviewer", "osm"],
+
+  /** Über Einwände entscheiden; die Verwaltung nur für die eigene Kommune */
+  decideQs2Defect: ["qs1_reviewer", "verwaltung"],
 };
 
 /**

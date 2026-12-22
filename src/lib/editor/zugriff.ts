@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import type { APIContext } from "astro";
 import { extractParams, verifySolution } from "altcha-lib";
 import { ALTCHA_HMAC_KEY, OIDC_ISSUER } from "astro:env/server";
+import type { Qs2Aufrufer } from "@p2d2/core/qs";
 import { ApiFehler, akteurPerson, sha256Hex, type Aufrufer } from "@p2d2/core/sitzungen";
 import { hasPermission } from "../../config/roles";
 
@@ -17,6 +18,21 @@ const leseToken = (cookies: APIContext["cookies"]) => {
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 };
 
+const kommunenVon = (user: APIContext["locals"]["user"]) =>
+  (user.memberships ?? []).flatMap((m) => (m.type === "kommune" && m.wp_name ? [m.wp_name] : []));
+
+/** Rechte in der zweiten Prüfung; sie hängen an verschiedenen Rollen. */
+export function leseQs2Aufrufer({ locals: { user, isAuthenticated } }: Pick<APIContext, "locals">): Qs2Aufrufer {
+  const angemeldet = isAuthenticated && !user.isAnonymous;
+  const darf = (recht: string) => angemeldet && hasPermission(user.roles, recht);
+  return {
+    akteur: angemeldet ? akteurPerson(OIDC_ISSUER, user.id) : null,
+    darfAnkuendigen: darf("startQs2Period"),
+    darfMelden: darf("reportQs2Defect"),
+    entscheidetFuer: !darf("decideQs2Defect") ? [] : user.roles.includes("qs1_reviewer") ? "alle" : kommunenVon(user),
+  };
+}
+
 export async function leseAufrufer({ locals, cookies }: APIContext, recht: string): Promise<Aufrufer> {
   const token = leseToken(cookies);
   const { user, isAuthenticated } = locals;
@@ -27,7 +43,7 @@ export async function leseAufrufer({ locals, cookies }: APIContext, recht: strin
         ? {
             akteur: akteurPerson(OIDC_ISSUER, user.id),
             berechtigt: hasPermission(user.roles, recht),
-            wpNamen: (user.memberships ?? []).flatMap((m) => (m.type === "kommune" && m.wp_name ? [m.wp_name] : [])),
+            wpNamen: kommunenVon(user),
           }
         : null,
   };

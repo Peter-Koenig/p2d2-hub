@@ -58,14 +58,18 @@ export function sitzungsRoute(recht: string, vorgang: (ctx: APIContext, k: Konte
   });
 }
 
-/** Route der ersten Prüfung auf einer Arbeitseinheit. */
-export function qsRoute(vorgang: (ctx: APIContext, k: Kontext, aufrufer: Aufrufer, klasse: string, einheitId: number) => Promise<Response>): APIRoute {
+/** Route auf einer Arbeitseinheit: Pfad mit `[klasse]/[einheit]`. */
+export function einheitRoute(vorgang: (ctx: APIContext, k: Kontext, klasse: string, einheitId: number) => Promise<Response>): APIRoute {
   return route(async (ctx, k) => {
     const einheitId = Number(/^\d{1,9}$/.test(ctx.params.einheit ?? "") ? ctx.params.einheit : NaN);
     if (!einheitId) throw new ApiFehler(404, "EINHEIT_UNBEKANNT", "Diese Arbeitseinheit gibt es nicht.");
-    return vorgang(ctx, k, await leseAufrufer(ctx, "decideQs1"), ctx.params.klasse ?? "", einheitId);
+    return vorgang(ctx, k, ctx.params.klasse ?? "", einheitId);
   });
 }
+
+/** Route der ersten Prüfung auf einer Arbeitseinheit. */
+export const qsRoute = (vorgang: (ctx: APIContext, k: Kontext, aufrufer: Aufrufer, klasse: string, einheitId: number) => Promise<Response>): APIRoute =>
+  einheitRoute(async (ctx, k, klasse, einheitId) => vorgang(ctx, k, await leseAufrufer(ctx, "decideQs1"), klasse, einheitId));
 
 export function sitzungAlsJson(s: Sitzung) {
   return {

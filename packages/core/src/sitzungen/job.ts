@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// @p2d2/core — regelmäßiger Lauf (jede Minute): pausiert stille Sitzungen und
-// schließt abgelaufene. Betrifft nur Sitzungen einer Arbeitseinheit; die der
-// bisherigen Editoren (einheit_id NULL) bleiben unberührt.
+// @p2d2/core — regelmäßiger Lauf (jede Minute): pausiert stille Sitzungen,
+// schließt abgelaufene und gibt nach Ende der QS-2-Frist frei.
 import { ApiFehler, fehlerAusDb } from "./fehler";
 import { schliesseAb } from "./abschluss";
 import { abfrage, ladeSitzung, tab, type Kontext } from "./sitzung";
+import { quoteIdent } from "../workflow/utils";
 
 const PAUSE_NACH = "2 minutes";
 /** Danach beginnt der Lauf keine weitere Sitzung; der nächste macht weiter. */
@@ -18,11 +18,13 @@ export interface JobErgebnis {
   versionen: number;
   ohneVersion: number;
   offen: number;
+  /** Einheiten, deren Frist in der QS-2 ohne offenen Einwand endete */
+  freigegeben: number;
   fehler: { sitzung: number; code: string }[];
 }
 
 export async function jobLauf(k: Kontext, protokolliere: (sitzung: number, e: ApiFehler) => void): Promise<JobErgebnis> {
-  const ergebnis: JobErgebnis = { uebersprungen: false, pausiert: 0, versionen: 0, ohneVersion: 0, offen: 0, fehler: [] };
+  const ergebnis: JobErgebnis = { uebersprungen: false, pausiert: 0, versionen: 0, ohneVersion: 0, offen: 0, freigegeben: 0, fehler: [] };
   try {
     // Die äußere Transaktion hält nur die Sperre; gearbeitet wird in eigenen
     await k.db.begin(async (tx) => {
@@ -79,12 +81,19 @@ export async function gibAbgelaufeneFrei(
   }
 }
 
+/** Gibt Einheiten frei, deren QS-2-Frist ohne offenen Einwand abgelaufen ist. */
+export async function schliesseFristen(k: Kontext): Promise<number> {
+  const [{ n }] = await abfrage(k, `SELECT ${quoteIdent(k.schema)}.wf_fristen_abschliessen() AS n`);
+  return n;
+}
+
 async function laufe(k: Kontext, ergebnis: JobErgebnis, protokolliere: (sitzung: number, e: ApiFehler) => void): Promise<void> {
+  ergebnis.freigegeben = await schliesseFristen(k);
   const sitzungen = tab(k, "wf_sessions");
   const pausiert = await abfrage(
     k,
     `UPDATE ${sitzungen} SET state = 'paused'
-      WHERE id IN (SELECT id FROM ${sitzungen} WHERE einheit_id IS NOT NULL AND state = 'active'
+      WHERE id IN (SELECT id FROM ${sitzungen} WHERE state = 'active'
                       AND last_active < now() - interval '${PAUSE_NACH}' FOR NO KEY UPDATE SKIP LOCKED)
       RETURNING id`,
   );
@@ -93,7 +102,7 @@ async function laufe(k: Kontext, ergebnis: JobErgebnis, protokolliere: (sitzung:
   // Zufällige Reihenfolge: Eine Sitzung, die immer scheitert, verdrängt keine andere
   const abgelaufen = await abfrage(
     k,
-    `SELECT id FROM ${sitzungen} WHERE einheit_id IS NOT NULL AND state IN ('active', 'paused') AND expires_at < now() ORDER BY random()`,
+    `SELECT id FROM ${sitzungen} WHERE state IN ('active', 'paused') AND expires_at < now() ORDER BY random()`,
   );
   const ende = Date.now() + ZEITBUDGET_MS;
   for (const [i, { id }] of abgelaufen.entries()) {

@@ -105,9 +105,9 @@ async function aufraeumen(): Promise<void> {
         await x("DELETE FROM wf_protokoll WHERE session_id = ANY ($1::text::bigint[])");
         await x("DELETE FROM wf_sessions WHERE id = ANY ($1::text::bigint[])");
         await tx.unsafe("DELETE FROM wf_sperrvermerke WHERE erfasst_von = $1", [AKTEUR]);
-        // Entscheidungen und Meldungen der QS-1 hängen an keiner Sitzung
+        // Entscheidungen, Meldungen und Fristen der QS hängen an keiner Sitzung
         const einheiten = `{${[rheinkassel, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
-        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by = 'system:meldungen' AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
+        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by IN ('system:meldungen', 'system:job') AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
         for (const e of [rheinkassel, klein, gross].filter(Boolean)) {
           await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei] as any[]);
         }
@@ -494,23 +494,25 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     const aufEinheitFreigeben = (e: Einheit) => q("UPDATE wf_arbeitseinheiten SET state = 'bearbeitet', qs_version_nr = NULL WHERE einheit_id = $1", [e.id]);
   });
 
+  // ---- offene Beiträge zur kleinen Einheit, für beide Prüfungen
+  const token = async (cookie: string | null) => {
+    const r = await oeffnen(klein, cookie, { modus: "offen", altcha: await altcha() });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const gesetzt = r.headers.get("set-cookie")?.split(";")[0];
+    return { id: r.body.sessionId as number, cookie: [cookie, gesetzt].filter(Boolean).join("; ") };
+  };
+  /** Offene Version: ein Grab umbenannt, ein anderes um etwa einen Meter verschoben. */
+  const einreichen = async (cookie: string | null = null, publikationsfaehig = true) => {
+    const s = await token(cookie);
+    const { features } = (await ruf("GET", pfad(s.id, "/features"), s.cookie)).body;
+    const verschoben = entwurf(features[1], 2, Object.fromEntries(GRAB_OFFEN.map((n) => [n, features[1].properties[n]])), 0.0000142);
+    await ruf("PUT", pfad(s.id, "/entwurf"), s.cookie, { features: [{ ...grab(features[0], 1, GRAB_OFFEN), geometry: features[0].geometry }, verschoben] });
+    const ende = await ruf("POST", pfad(s.id, "/abschluss"), s.cookie, { publikationsfaehig, kommentar: "Bitte prüfen" });
+    expect(ende.status, JSON.stringify(ende.body)).toBe(200);
+    return { ...s, versionNr: ende.body.versionNr as number, ids: [features[0].id, features[1].id] as string[] };
+  };
+
   describe("erste Prüfung (QS-1)", () => {
-    const token = async (cookie: string | null) => {
-      const r = await oeffnen(klein, cookie, { modus: "offen", altcha: await altcha() });
-      expect(r.status, JSON.stringify(r.body)).toBe(201);
-      const gesetzt = r.headers.get("set-cookie")?.split(";")[0];
-      return { id: r.body.sessionId as number, cookie: [cookie, gesetzt].filter(Boolean).join("; ") };
-    };
-    /** Offene Version: ein Grab umbenannt, ein anderes um etwa einen Meter verschoben. */
-    const einreichen = async (cookie: string | null = null, publikationsfaehig = true) => {
-      const s = await token(cookie);
-      const { features } = (await ruf("GET", pfad(s.id, "/features"), s.cookie)).body;
-      const verschoben = entwurf(features[1], 2, Object.fromEntries(GRAB_OFFEN.map((n) => [n, features[1].properties[n]])), 0.0000142);
-      await ruf("PUT", pfad(s.id, "/entwurf"), s.cookie, { features: [{ ...grab(features[0], 1, GRAB_OFFEN), geometry: features[0].geometry }, verschoben] });
-      const ende = await ruf("POST", pfad(s.id, "/abschluss"), s.cookie, { publikationsfaehig, kommentar: "Bitte prüfen" });
-      expect(ende.status, JSON.stringify(ende.body)).toBe(200);
-      return { ...s, versionNr: ende.body.versionNr as number, ids: [features[0].id, features[1].id] as string[] };
-    };
     const qs = (rest = "") => `/api/qs/1/grab/${klein.id}${rest}`;
     const entscheide = (cookie: string | null, body: unknown) => ruf("POST", qs("/entscheidung"), cookie, body);
     const bestanden = (versionNr: number) => ({ versionNr, ergebnis: "bestanden", checkliste: PRUEFLISTE });
@@ -634,6 +636,133 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect(ansicht.body.imStapel).toBeGreaterThan(4000);
       expect(ansicht.ms).toBeLessThan(5000);
     }, 60_000);
+  });
+
+  describe("zweite Prüfung (QS-2)", () => {
+    const qs2 = (rest = "") => `/api/qs/2/grab/${klein.id}${rest}`;
+    const kuendigeAn = (cookie: string | null, body: Record<string, unknown> = {}) =>
+      ruf("POST", "/api/qs/2/ankuendigung", cookie, { einheiten: [{ klasse: "grab", einheit: klein.id, versionNr: 1 }], minuten: 60, ...body });
+    const einwand = (cookie: string | null, body: Record<string, unknown> = {}) => ruf("POST", qs2("/einwand"), cookie, { versionNr: 1, beschreibung: "Liegt falsch", ...body });
+    const entscheide = (cookie: string | null, id: number, bestaetigt: unknown) => ruf("POST", qs2(`/einwand/${id}`), cookie, { bestaetigt });
+    const umap = (kommune = "de-K%C3%B6ln", klasse = "grab") => ruf("GET", `/api/umap/${kommune}/${klasse}.geojson`, null);
+    const zustand = async () => (await q("SELECT state FROM wf_arbeitseinheiten WHERE einheit_id = $1", [klein.id]))[0].state;
+    const fristVorbei = () => q("UPDATE wf_fristen SET beginnt_am = now() - interval '2 hours', endet_am = now() - interval '1 second' WHERE einheit_id = $1", [klein.id]);
+    let exportAdmin: string, osm: string, pruefer: string;
+    let erste: Awaited<ReturnType<typeof einreichen>>;
+
+    const inDieQs2 = async () => {
+      await aufraeumen();
+      erste = await einreichen();
+      expect((await umap()).body.features.some((f: any) => f.id === erste.ids[0])).toBe(false);
+      const r = await ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr: 1, ergebnis: "bestanden", checkliste: PRUEFLISTE });
+      expect(r.body).toEqual({ zustand: "qs2_ausstehend" });
+    };
+    beforeAll(async () => {
+      exportAdmin = await anmelden("export", ["export_admin"], "de-Bonn");
+      osm = await anmelden("osm", ["osm"], "de-Bonn");
+      pruefer = await anmelden("pruefer", ["qs1_reviewer"], "de-Bonn");
+      await inDieQs2();
+    });
+    afterAll(aufraeumen);
+
+    it("liefert der Karte öffentlich nur Versionen in der QS-2, ohne interne Attribute", async () => {
+      const r = await umap();
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toContain("application/geo+json");
+      expect(r.headers.get("access-control-allow-origin")).toBe("*");
+      const [andere] = await q("SELECT count(*)::int AS n FROM wf_einheit_mitglieder m JOIN wf_arbeitseinheiten e USING (feature_type, einheit_id) WHERE e.feature_type = 'grab' AND e.state = 'qs2_ausstehend' AND e.einheit_id <> $1", [klein.id]);
+      expect(r.body.features).toHaveLength(klein.anzahl + andere.n);
+      const f = r.body.features.find((x: any) => x.id === erste.ids[0]);
+      expect(f.properties).toMatchObject({ grabnummer: "T1", name: expect.stringContaining("T1") });
+      for (const intern of ["gkey", "kommentar", "akteur", "session_id"]) expect(f.properties).not.toHaveProperty(intern);
+      expect((await umap("de-Bonn")).status).toBe(404);
+      expect((await umap("de-K%C3%B6ln", "gibtesnicht")).status).toBe(404);
+    });
+
+    it("zeigt Liste und Ansicht nach Rechten", async () => {
+      expect((await ruf("GET", "/api/qs/2/einheiten", null)).status).toBe(401);
+      expect((await ruf("GET", "/api/qs/2/einheiten", ohneRolle)).body.error).toBe("KEIN_RECHT");
+      const { einheiten } = (await ruf("GET", "/api/qs/2/einheiten?klasse=grab&kommune=de-K%C3%B6ln", exportAdmin)).body;
+      expect(einheiten.find((e: any) => e.einheitId === klein.id)).toMatchObject({ versionNr: 1, geaendert: 2, demodaten: true, frist: null, einwaende: 0 });
+      expect((await ruf("GET", qs2(), null)).status).toBe(401);
+      const { body } = await ruf("GET", qs2(), osm);
+      expect(body).toMatchObject({ versionNr: 1, vergleichVersionNr: 0, demodaten: true, frist: null, einwaende: [], darfMelden: true, darfEntscheiden: false });
+      expect(body.geaendert).toHaveLength(2);
+      expect((await ruf("GET", qs2(), verwaltung)).body).toMatchObject({ darfMelden: false, darfEntscheiden: true });
+      expect((await ruf("GET", qs2(), andereKommune)).body).toMatchObject({ darfEntscheiden: false });
+      expect((await ruf("GET", `/api/qs/2/grab/${gross.id}`, osm)).body.error).toBe("ZUSTAND_UNZULAESSIG");
+    });
+
+    it("startet die Frist einmal und nur mit gültigen Angaben", async () => {
+      expect((await kuendigeAn(null)).status).toBe(401);
+      for (const cookie of [osm, pruefer, verwaltung]) expect((await kuendigeAn(cookie)).body.error).toBe("KEIN_RECHT");
+      const einheit = { klasse: "grab", einheit: klein.id, versionNr: 1 };
+      const faelle: [Record<string, unknown>, number, string][] = [
+        [{ einheiten: [] }, 400, "ANFRAGE_UNGUELTIG"],
+        [{ einheiten: [null] }, 400, "ANFRAGE_UNGUELTIG"],
+        [{ minuten: 0 }, 422, "FRIST_UNGUELTIG"],
+        [{ minuten: 1e9 }, 422, "FRIST_UNGUELTIG"],
+        [{ url: "http://example.org" }, 422, "LINK_UNGUELTIG"],
+        [{ url: "javascript:alert(1)" }, 422, "LINK_UNGUELTIG"],
+        [{ einheiten: [{ ...einheit, versionNr: 2 }] }, 409, "ZUSTAND_UNZULAESSIG"],
+        // Eine unzulässige Einheit verhindert die ganze Ankündigung
+        [{ einheiten: [einheit, { ...einheit, einheit: gross.id }] }, 409, "ZUSTAND_UNZULAESSIG"],
+      ];
+      for (const [body, status, code] of faelle) {
+        const r = await kuendigeAn(exportAdmin, body);
+        expect([r.status, r.body.error], JSON.stringify(body)).toEqual([status, code]);
+      }
+      expect(await q("SELECT 1 FROM wf_fristen WHERE einheit_id = $1", [klein.id])).toHaveLength(0);
+
+      const gleichzeitig = await Promise.all([1, 2].map(() => kuendigeAn(exportAdmin)));
+      expect(gleichzeitig.map((r) => r.status).sort()).toEqual([200, 409]);
+      const { endet } = gleichzeitig.find((r) => r.status === 200)!.body;
+      expect(Math.abs(Date.parse(endet) - Date.now() - 3_600_000)).toBeLessThan(60_000);
+      expect((await ruf("GET", qs2(), osm)).body.frist).toMatchObject({ endet, url: null });
+    });
+
+    it("hält mit einem Einwand die Freigabe auf und gibt danach frei", async () => {
+      expect((await einwand(verwaltung)).body.error).toBe("KEIN_RECHT");
+      expect((await einwand(osm, { beschreibung: " " })).body.error).toBe("BESCHREIBUNG_FEHLT");
+      expect((await einwand(osm, { feature: "x" })).status).toBe(400);
+      expect((await einwand(osm, { feature: "00000000-0000-4000-8000-000000000000" })).body.error).toBe("NICHT_MITGLIED");
+      expect((await einwand(osm, { versionNr: 2 })).status).toBe(409);
+      const { status, body } = await einwand(osm, { feature: erste.ids[1] });
+      expect(status).toBe(201);
+      expect((await ruf("GET", qs2(), osm)).body.einwaende).toMatchObject([{ id: body.id, feature: erste.ids[1], beschreibung: "Liegt falsch" }]);
+
+      await fristVorbei();
+      expect((await job()).status).toBe(200);
+      expect(await zustand()).toBe("qs2_ausstehend");
+
+      for (const cookie of [osm, exportAdmin, andereKommune]) expect((await entscheide(cookie, body.id, false)).body.error).toBe("KEIN_RECHT");
+      expect((await entscheide(verwaltung, body.id, "ja")).status).toBe(400);
+      expect((await entscheide(verwaltung, 999999999, false)).status).toBe(404);
+      expect((await entscheide(verwaltung, body.id, false)).body).toEqual({ zustand: "qs2_ausstehend" });
+      expect((await entscheide(verwaltung, body.id, true)).status).toBe(409);
+
+      expect((await job()).body.freigegeben).toBeGreaterThanOrEqual(1);
+      expect(await zustand()).toBe("exportbereit");
+      expect((await umap()).body.features.some((f: any) => f.id === erste.ids[0])).toBe(false);
+      expect((await einwand(osm)).status).toBe(409);
+    });
+
+    it("gibt nach einem bestätigten Einwand zurück in die Bearbeitung", async () => {
+      await inDieQs2();
+      await kuendigeAn(exportAdmin);
+      const { id } = (await einwand(osm, { feature: erste.ids[1] })).body;
+      expect((await entscheide(pruefer, id, true)).body).toEqual({ zustand: "qs2_abgelehnt" });
+      await fristVorbei();
+      await job();
+      expect(await zustand()).toBe("qs2_abgelehnt");
+
+      const zweite = await einreichen();
+      expect(zweite.versionNr).toBe(2);
+      expect(await zustand()).toBe("qs1_ausstehend");
+      expect((await ruf("GET", `/api/qs/1/grab/${klein.id}`, pruefer)).body.maengel).toMatchObject([{ feature: erste.ids[1], punkt: null, beschreibung: "Liegt falsch" }]);
+      await ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr: 2, ergebnis: "bestanden", checkliste: PRUEFLISTE });
+      expect((await ruf("GET", qs2(), osm)).body).toMatchObject({ versionNr: 2, frist: null, einwaende: [] });
+    });
   });
 
   describe("größte Einheit", () => {
