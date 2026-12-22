@@ -138,12 +138,13 @@ describe("buildLayerUrl", () => {
 });
 
 describe("readStage", () => {
-  it("liest die drei Stage-Werte des Auswahl-Layers aus p2d2-editor-config.json", () => {
+  it("liest die Stage-Werte des Auswahl-Layers und den Layer der Gebiete aus p2d2-editor-config.json", () => {
     expect(readStage(EDITOR_CFG, LAYER_ID)).toEqual({
       ok: true,
       stage: {
         wfsBase: "https://geoportal.udp.data-dna.eu/geoserver/de1/ows",
         typeName: "geo-containers",
+        gebieteTypeName: "gebiete",
         proxyPath: "/api/wfs-proxy",
       },
     });

@@ -51,11 +51,11 @@ export function buildCql ({wpName, containerType, level}) {
 /**
  * URL des Auswahl-Layers über den Stage-Proxy. Innere URL wie buildWFSURL
  * (@p2d2/core) mit Workspace-Endpunkt, ohne count.
- * @param {{wfsBase: string, typeName: string, proxyPath: string, cql: string}} args Eingaben (alle Pflicht).
+ * @param {{wfsBase: string, typeName: string, proxyPath: string, cql: string, propertyName?: string}} args Eingaben (Pflicht außer propertyName).
  * @returns {string} "<proxyPath>?url=<encodeURIComponent(WFS-URL)>"
  * @throws {TypeError} Bei fehlenden Werten oder einer wfsBase mit Query.
  */
-export function buildLayerUrl ({wfsBase, typeName, proxyPath, cql}) {
+export function buildLayerUrl ({wfsBase, typeName, proxyPath, cql, propertyName}) {
     if (requireText("wfsBase", wfsBase).includes("?")) {
         throw new TypeError("wfsRequest: wfsBase darf keine Query enthalten");
     }
@@ -66,7 +66,8 @@ export function buildLayerUrl ({wfsBase, typeName, proxyPath, cql}) {
             ["typeName", requireText("typeName", typeName)],
             ["outputFormat", "application/json"],
             ["srsName", "EPSG:4326"],
-            ["CQL_FILTER", requireText("cql", cql)]
+            ["CQL_FILTER", requireText("cql", cql)],
+            ...propertyName === undefined ? [] : [["propertyName", requireText("propertyName", propertyName)]]
         ],
         inner = `${wfsBase}?${params.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&")}`;
 
@@ -75,10 +76,11 @@ export function buildLayerUrl ({wfsBase, typeName, proxyPath, cql}) {
 
 /**
  * Prüft die Stage-Werte des Auswahl-Layers aus p2d2-editor-config.json
- * (layers[layerId]). Es gibt keine Standardwerte.
+ * (layers[layerId]). Es gibt keine Standardwerte. gebieteTypeName (Layer der
+ * Gebiete) ist freiwillig; ohne ihn bleibt es bei der Anzeige über typeName.
  * @param {unknown} config Inhalt von p2d2-editor-config.json.
  * @param {string} layerId Layer-ID aus services-p2d2.json.
- * @returns {{ok: true, stage: {wfsBase: string, typeName: string, proxyPath: string}}|{ok: false, error: string}} Ergebnis.
+ * @returns {{ok: true, stage: {wfsBase: string, typeName: string, proxyPath: string, gebieteTypeName?: string}}|{ok: false, error: string}} Ergebnis.
  */
 export function readStage (config, layerId) {
     const layer = config?.layers?.[layerId],
@@ -88,7 +90,7 @@ export function readStage (config, layerId) {
     if (typeof layer !== "object" || layer === null || Array.isArray(layer)) {
         return {ok: false, error: `p2d2-editor-config: layers.${layerId} fehlt`};
     }
-    for (const key of ["wfsBase", "typeName", "proxyPath"]) {
+    for (const key of ["wfsBase", "typeName", "proxyPath", ..."gebieteTypeName" in layer ? ["gebieteTypeName"] : []]) {
         if (typeof layer[key] !== "string" || layer[key].trim() === "") {
             missing.push(key);
         }

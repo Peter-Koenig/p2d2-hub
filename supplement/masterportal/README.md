@@ -32,13 +32,14 @@ supplement/masterportal/
 │   ├── addonsConf.json     # registriert p2d2FeatureEditor (javascript), p2d2Crs und p2d2Selector (tool)
 │   ├── p2d2FeatureEditor/  # Klick auf Feature öffnet den Astro-Feature-Editor
 │   │   ├── index.js
-│   │   └── js/             # clickFlow, editorUrl, editorConfig, editorDialog, editorProjection
+│   │   └── js/             # clickFlow, gebietFlow, editorUrl, editorConfig, editorDialog, editorProjection
 │   ├── p2d2Crs/            # Projektions-Switch (Werkzeug-Menü)
 │   │   ├── index.js, components/, store/, locales/
 │   │   └── js/             # utm, viewSwap, runtime
 │   └── p2d2Selector/       # Auswahl Kommune/Kategorie, dynamischer Layer, Zoom (Hauptmenü)
 │       ├── index.js, components/, store/, locales/
-│       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime
+│       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime,
+│                           # gebiete, navigation (generiert aus packages/core/src/navigation)
 └── README.md
 ```
 
@@ -148,6 +149,10 @@ Standalone-Karte (`src/utils/feature-popup-handler.ts`):
    Ein Klick daneben oder Escape schließt ihn.
 4. Die Karte zoomt in jedem Fall auf das Feature.
 
+Zeigt der Auswahl-Layer Gebiete (Abschnitt „Gebiete und Arbeitseinheiten“),
+gilt das alles nicht: Der Klick führt dann ohne Kinderprüfung zur nächsten Ebene
+oder öffnet `/editor/<thema>/<featureType>/<einheit_id>`.
+
 Für die konfigurierten Layer ist das GFI abgeschaltet (`gfiAttributes: "ignore"`
 in `services-p2d2.json`), damit kein zweites Fenster erscheint.
 
@@ -156,9 +161,10 @@ in `services-p2d2.json`), damit kein zweites Fenster erscheint.
 | `addonsConf.json` | Eintrag `{"p2d2FeatureEditor": {"type": "javascript"}}` |
 | `p2d2FeatureEditor/index.js` | Einstieg: wartet auf die 2D-Karte, Klick-Listener, Zoom |
 | `p2d2FeatureEditor/js/clickFlow.js` | reiner Ablauf (Kinderprüfung, Fenster, Zeitlimit) |
+| `p2d2FeatureEditor/js/gebietFlow.js` | Klick auf ein Gebiet: Treffer sammeln, Schritt ausführen oder nachfragen |
 | `p2d2FeatureEditor/js/editorUrl.js` | Editor-URL, CQL, Proxy-URL |
 | `p2d2FeatureEditor/js/editorConfig.js` | `validateConfig` |
-| `p2d2FeatureEditor/js/editorDialog.js` | Info-Dialog (`<dialog>`, nur `textContent`) |
+| `p2d2FeatureEditor/js/editorDialog.js` | Info- und Auswahldialog (`<dialog>`, nur `textContent`) |
 | `p2d2FeatureEditor/js/editorProjection.js` | Projektion der Editor-URL: lokales CRS aus `Modules/P2d2Crs/localCrs`, sonst View-Projektion |
 
 Das Add-on wird nur aktiv, wenn es zusätzlich in `config.js.template` unter
@@ -176,6 +182,7 @@ Standardwerte.
 | Schlüssel | Bedeutung |
 |---|---|
 | `wfsBase`, `typeName`, `proxyPath` | WFS ohne Query, Feature-Typ, Stage-Proxy |
+| `gebieteTypeName` | Layer der Gebiete (Sicht `v_gebiete`), freiwillig; ohne ihn immer Anzeige über `typeName` |
 | `checkTimeoutMs` | Zeitlimit der Kinderprüfung; danach wird abgebrochen (Popup-Frist der Browser beachten) |
 | `children.level`, `children.separator`, `children.prefixFields` | Kind-Level, Trenner, Präfixfelder in Reihenfolge |
 | `editor.windowNamePrefix`, `editor.windowFeatures` | Fenstername (`<Präfix><name>`) und `window.open`-Merkmale |
@@ -238,6 +245,7 @@ liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
 - `src/tests/masterportal-editor-contract.test.ts`: Vertrag mit Zielseite,
   `EditorState.ts`, `crs.ts`, `services-p2d2.json` und dem CQL des Standalone.
 - `src/tests/masterportal-editor-flow.test.ts`: Ablauf, `validateConfig`, Zoom.
+- `src/tests/masterportal-selector-gebiete.test.ts`: Klick auf Gebiete, Dialoge.
 - `src/tests/masterportal-supplement.test.ts`: Registrierung, keine
   Friedhofskonstanten im Add-on-Code, kein `innerHTML`, Konsistenz der Konfiguration.
 
@@ -515,6 +523,36 @@ neu angestoßen hat.
 Nach Abwahl der Kommune bleiben `localCrs` und View wie sie sind (wie im
 Standalone); eine erneute Wahl derselben Kommune zoomt wieder auf sie.
 
+#### Gebiete und Arbeitseinheiten
+
+Der WFS-Layer `gebiete` (Sicht `v_gebiete`, Felder im Kopf von
+`010_navigation.sql` in `civitas_einrichtung`) sagt je Gebiet und Klasse, ob es
+weiter unterteilt ist oder selbst eine Arbeitseinheit. Schwellwerte stehen nur
+dort.
+
+1. Kommune und Kategorie gewählt: `ladeEinstieg` fragt ohne Geometrie nach der
+   Kommune (`thema`, `wp_name`, `ist_kommune=true`).
+2. Treffer: `loadLevel` lädt das Gebiet mit seinen Kindern in den Auswahl-Layer
+   (`gebiet_id=<n> OR eltern_id=<n>`). Kein Treffer oder HTTP 400/404 (Layer
+   fehlt auf der Stage): bisherige Anzeige über `typeName`. Andere Fehler werden
+   gemeldet.
+3. Klick: `p2d2FeatureEditor` übergibt die Treffer dem Getter
+   `Modules/P2d2Selector/gebietKlick`. Genau ein Schritt läuft direkt, bei
+   mehreren fragt ein Dialog. „Weiter“ ruft `Modules/P2d2Selector/weiter`, eine
+   Arbeitseinheit öffnet den Editor. Es zählt die Fläche unter dem Zeiger, bei
+   Überlappung die kleinste, erst danach die Beschriftung.
+4. Rückweg: Krümelpfad im Panel (Aktion `zurueck`).
+
+- **Gemeinsame Logik:** `js/navigation.js` ist aus
+  `packages/core/src/navigation/navigation.ts` erzeugt und wird nicht von Hand
+  geändert: `npm run generate:masterportal-navigation` (`-- --check` prüft).
+  Ein Test meldet Abweichungen.
+- **Darstellung:** `js/gebiete.js` setzt `p2d2_rolle` (`aktuell`, `gebiet`,
+  `leer`) und `p2d2_text` an den Features; Farben und Beschriftung stehen in
+  `style_v3.json` (`p2d2_friedhof`), wie im Standalone (`src/utils/gebiet-stil.ts`).
+- **Sprache:** Bezeichnungen aus dem WFS und die Texte der gemeinsamen Logik
+  sind deutsch, auch im englischen Portal.
+
 #### Dynamischer Layer (`js/layerControl.js`)
 
 Der Layer `p2d2-geo-containers` steht ohne `url` in `services-p2d2.json`. Der
@@ -631,6 +669,10 @@ Deutschland-Extent aus `mapView.extent`).
   OpenLayers-View, Tabelle D, `snapResolution`.
 - `src/tests/masterportal-selector-layer.test.ts`: Loader mit echter
   `VectorSource`, Wettlauf mit zurückgehaltenen Antworten, Abwahl, Fehler.
+- `src/tests/masterportal-selector-gebiete.test.ts`: Gebiete von der Kommune bis
+  zum Editor über beide Add-ons, Rückfall, Fehler, Styles.
+- `src/tests/masterportal-navigation-generated.test.ts`: `js/navigation.js`
+  gegen die Quelle in `packages/core`.
 - `src/tests/masterportal-selector-motion.test.ts`: `animationDuration`
   (Projektionswechsel, kurze und lange Strecke, Grenzfall genau drei
   Bildschirmbreiten, Hochformat, `focusDurationMs: 0`, fehlende Kartengröße).

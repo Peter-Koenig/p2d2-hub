@@ -23,7 +23,8 @@ export default {
     computed: {
         ...mapGetters("Modules/P2d2Selector", [
             "selection", "loadStatus", "lastError", "kommuneSlug", "kategorieSlug",
-            "stageStatus", "stageError", "layerStatus", "layerError"
+            "stageStatus", "stageError", "layerStatus", "layerError",
+            "gebietStufen", "gebietEinheiten", "gebietHinweis"
         ]),
 
         /**
@@ -43,7 +44,7 @@ export default {
         }
     },
     methods: {
-        ...mapActions("Modules/P2d2Selector", ["loadSelection", "loadStage", "select"]),
+        ...mapActions("Modules/P2d2Selector", ["loadSelection", "loadStage", "select", "zurueck"]),
 
         /**
          * @param {string|null} image Bildpfad eines Eintrags.
@@ -86,6 +87,50 @@ export default {
         >
             {{ $t(`additional:modules.p2d2Selector.layer.${layerNotice}`, {reason: layerError}) }}
         </p>
+
+        <nav
+            v-if="gebietStufen.length > 0"
+            class="small"
+            :aria-label="$t('additional:modules.p2d2Selector.gebiete')"
+        >
+            <ol class="breadcrumb mb-1">
+                <li
+                    v-for="(stufe, index) in gebietStufen"
+                    :key="index"
+                    class="breadcrumb-item"
+                    :class="{active: stufe.aktuell}"
+                    :aria-current="stufe.aktuell ? 'location' : null"
+                >
+                    <template v-if="stufe.aktuell">
+                        {{ stufe.text }}
+                    </template>
+                    <button
+                        v-else
+                        type="button"
+                        class="btn btn-link btn-sm p-0 align-baseline"
+                        @click="zurueck(index)"
+                    >
+                        {{ stufe.text }}
+                    </button>
+                </li>
+            </ol>
+            <!-- Kein rel="noopener": Der Editor braucht window.opener. -->
+            <a
+                v-for="einheit in gebietEinheiten"
+                :key="einheit.url"
+                class="btn btn-secondary btn-sm me-2 mb-1"
+                :href="einheit.url"
+                :target="einheit.fenster"
+            >
+                {{ einheit.text }}
+            </a>
+            <p
+                class="mb-0"
+                role="status"
+            >
+                {{ gebietHinweis }}
+            </p>
+        </nav>
 
         <p
             v-if="loadStatus === 'loading' || loadStatus === 'idle'"

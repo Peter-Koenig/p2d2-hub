@@ -27,6 +27,10 @@ export default {
     setFocusedSlug (state, slug) {
         state.focusedSlug = slug;
     },
+    setPfad (state, {pfad, hinweis = ""}) {
+        state.pfad = pfad;
+        state.gebietHinweis = hinweis;
+    },
     setLayerStatus (state, {status, count = 0, error = null}) {
         state.layerStatus = status;
         state.featureCount = count;

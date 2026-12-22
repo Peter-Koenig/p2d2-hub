@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Getter des Add-ons p2d2Selector
 
+import {gebietKlick, pfadEinheiten, pfadStufen} from "../js/gebiete.js";
 import {findKategorie, findKommune, selectionSignature} from "../js/selection.js";
 
 export default {
@@ -18,6 +19,12 @@ export default {
     selectedKategorie: state => findKategorie(state.selection, state.kategorieSlug),
     stageStatus: state => state.stageStatus,
     stageError: state => state.stageError,
+    pfad: state => state.pfad,
+    gebietHinweis: state => state.gebietHinweis,
+    gebietStufen: state => pfadStufen(state.pfad),
+    gebietEinheiten: state => pfadEinheiten(state.pfad),
+    // Für p2d2FeatureEditor: Treffer am Klickpunkt → Folge oder null.
+    gebietKlick: state => treffer => gebietKlick(state.pfad, treffer),
     layerStatus: state => state.layerStatus,
     featureCount: state => state.featureCount,
     layerError: state => state.layerError

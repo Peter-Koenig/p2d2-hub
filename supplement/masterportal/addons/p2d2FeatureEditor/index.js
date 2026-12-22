@@ -5,6 +5,8 @@
 // Klick auf ein Feature eines konfigurierten Layers prüft per WFS, ob
 // Kind-Features existieren, öffnet dann den Astro-Feature-Editor in einem
 // eigenen Fenster oder zeigt einen Info-Dialog, und zoomt auf das Feature.
+// Zeigt p2d2Selector Gebiete (Getter Modules/P2d2Selector/pfad), führt der
+// Klick stattdessen zur nächsten Ebene oder zur Arbeitseinheit (gebietFlow.js).
 // Fachwerte stehen nicht hier, sondern in portal/resources/p2d2-editor-config.json.
 //
 // Ladezeitpunkt: Masterportal importiert Add-ons vor initializeMaps
@@ -15,8 +17,9 @@ import {transformExtent} from "ol/proj.js";
 import store from "@appstore/index.js";
 import {createClickFlow, zoomTarget} from "./js/clickFlow.js";
 import {validateConfig} from "./js/editorConfig.js";
-import {showInfoDialog} from "./js/editorDialog.js";
+import {showChoiceDialog, showInfoDialog} from "./js/editorDialog.js";
 import {editorProjection} from "./js/editorProjection.js";
+import {collectHits, createGebietFlow} from "./js/gebietFlow.js";
 
 const LOG = "[p2d2FeatureEditor]",
     // Relativ zur Portal-Seite, wie portalConf und layerConf in config.js.
@@ -24,7 +27,9 @@ const LOG = "[p2d2FeatureEditor]",
     // Projektion des Editor-Extents (Vertrag mit EditorState.ts).
     EDITOR_EXTENT_CRS = "EPSG:4326",
     MAP_POLL_MS = 100,
-    MAP_WAIT_MAX_MS = 30000;
+    MAP_WAIT_MAX_MS = 30000,
+    // Klick knapp neben ein kleines Gebiet, in px
+    HIT_TOLERANCE = 4;
 
 /**
  * Lädt und prüft die Add-on-Konfiguration.
@@ -135,10 +140,44 @@ function zoomToExtent (map, extent, zoom) {
  */
 function register (map, layers) {
     const flow = createClickFlow({fetchJson, openWindow, setTimer: setTimeout, clearTimer: clearTimeout}),
+        gebietFlow = createGebietFlow({
+            openWindow,
+            showChildren: schritt => store.dispatch("Modules/P2d2Selector/weiter", schritt),
+            showChoice: args => showChoiceDialog({doc: document, ...args})
+        }),
         configured = layer => Object.prototype.hasOwnProperty.call(layers, layer.get("id"));
+
+    /**
+     * Klick, während p2d2Selector Gebiete zeigt.
+     * @param {Object} event OL-Klickereignis.
+     * @returns {void}
+     */
+    function handleGebiet (event) {
+        const layer = map.getAllLayers().find(l => l.getVisible() && configured(l)),
+            source = layer?.getSource?.();
+
+        if (!source) {
+            return;
+        }
+        const hits = collectHits({
+            surface: source.getFeaturesAtCoordinate(event.coordinate),
+            drawn: map.getFeaturesAtPixel(event.pixel, {layerFilter: l => l === layer, hitTolerance: HIT_TOLERANCE})
+        });
+
+        gebietFlow.handle(store.getters["Modules/P2d2Selector/gebietKlick"](hits), layers[layer.get("id")]);
+    }
 
     map.on("click", async event => {
         if (!clicksAllowed()) {
+            return;
+        }
+        if (store.getters["Modules/P2d2Selector/pfad"]) {
+            try {
+                handleGebiet(event);
+            }
+            catch (e) {
+                console.error(LOG, "Klick auf ein Gebiet konnte nicht verarbeitet werden:", e);
+            }
             return;
         }
         let hit = null;
