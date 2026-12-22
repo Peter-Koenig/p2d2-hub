@@ -30,7 +30,7 @@ try {
 } catch (e) {
   if (!(e instanceof ApiFehler)) throw e;
   protokolliere("Freigaben", e);
-  stoerung = e.message;
+  stoerung = e.status === 404 ? `Für ${kommune.titel} liegen noch keine Daten in p2d2.` : e.message;
   Astro.response.status = e.status;
 }
 const pfad = encodeURIComponent(kommune.wpName);
