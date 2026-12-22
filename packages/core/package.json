@@ -72,6 +72,10 @@
       "types": "./dist/qs/index.d.ts",
       "import": "./dist/qs/index.js"
     },
+    "./feed": {
+      "types": "./dist/feed/index.d.ts",
+      "import": "./dist/feed/index.js"
+    },
     "./sitzungen": {
       "types": "./dist/sitzungen/index.d.ts",
       "import": "./dist/sitzungen/index.js"
