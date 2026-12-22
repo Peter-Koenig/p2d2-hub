@@ -10,7 +10,7 @@ import type { QsFeature, QsVergleich } from "@p2d2/core/qs";
 import { zeitpunkt } from "@/lib/editor/texte";
 import { registerUtm } from "@/utils/crs";
 import { element, hole } from "../editor/dom";
-import { absatz, fehlertext, knopf } from "./helfer";
+import { absatz, fehlertext, knopf, sperre, zahl } from "./helfer";
 import { PruefKarte } from "./karte";
 
 export interface PruefDaten {
@@ -23,7 +23,6 @@ export interface PruefDaten {
 type Wert = QsFeature["neu"]["attribute"][string];
 
 const vergleiche = new Intl.Collator("de", { numeric: true }).compare;
-const zahl = (x: number, stellen: number) => x.toLocaleString("de-DE", { maximumFractionDigits: stellen });
 export const versionName = (nr: number) => (nr === 0 ? "dem ursprünglichen Import" : `Version ${nr}`);
 
 export abstract class PruefAnsicht<A extends QsVergleich> {
@@ -203,23 +202,19 @@ export abstract class PruefAnsicht<A extends QsVergleich> {
 
   /** Sperrt die Knöpfe während des Aufrufs und zeigt Fehler an; `undefined` bei einem Fehler. */
   protected async sende<T>(pfad: string, body: unknown): Promise<T | undefined> {
-    const knoepfe = [...document.querySelectorAll<HTMLButtonElement>("#qs-bereich :is(.ed-seite, .ed-fuss) button:enabled")];
-    const fokus = document.activeElement as HTMLElement | null;
-    for (const k of knoepfe) k.disabled = true;
     hole("qs-meldung").textContent = "";
-    try {
-      return await rufeApi<T>("POST", `${this.#pfad}${pfad}`, body);
-    } catch (e) {
-      if (e instanceof SitzungsFehler && e.code === "ZUSTAND_UNZULAESSIG") {
-        this.ende("Inzwischen hat sich der Stand geändert", "Über diese Version ist bereits entschieden oder es gibt eine neue. Ihre Eingabe wurde nicht gespeichert.", true);
-      } else {
-        hole("qs-meldung").textContent = fehlertext(e);
+    return sperre(document.querySelectorAll<HTMLButtonElement>("#qs-bereich :is(.ed-seite, .ed-fuss) button"), async () => {
+      try {
+        return await rufeApi<T>("POST", `${this.#pfad}${pfad}`, body);
+      } catch (e) {
+        if (e instanceof SitzungsFehler && e.code === "ZUSTAND_UNZULAESSIG") {
+          this.ende("Inzwischen hat sich der Stand geändert", "Über diese Version ist bereits entschieden oder es gibt eine neue. Ihre Eingabe wurde nicht gespeichert.", true);
+        } else {
+          hole("qs-meldung").textContent = fehlertext(e);
+        }
+        return undefined;
       }
-      return undefined;
-    } finally {
-      for (const k of knoepfe) k.disabled = false;
-      if (document.activeElement === document.body) fokus?.focus();
-    }
+    });
   }
 
   protected ende(titel: string, text: string, neuLaden: boolean): void {

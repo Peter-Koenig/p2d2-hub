@@ -1,4 +1,5 @@
 ---
+import { hasPermission } from "../config/roles";
 import { getUserSession } from "../lib/auth/session";
 import { qsRechte } from "../lib/qs";
 const userSession = getUserSession(Astro.locals);
@@ -58,6 +59,9 @@ const nav = [
         : []),
     ...(qs1 || qs2
         ? [{ name: "Prüfung", href: qs1 ? "/qs/1" : "/qs/2", bereich: "/qs/", key: "qs" }]
+        : []),
+    ...(hasPermission(userSession.roles, "exportOsm")
+        ? [{ name: "Export", href: "/export", key: "export" }]
         : []),
     ...(canShowOsm ? [{ name: "OSM", href: "/osm", key: "osm" }] : []),
 ];
@@ -128,7 +132,7 @@ const initials = userSession.isAuthenticated
 
         <!-- Desktop Navigation -->
         <ul
-            class="hidden md:flex ml-8 lg:ml-12 gap-4 lg:gap-6 text-base lg:text-lg font-medium font-poppins"
+            class:list={["hidden md:flex ml-8 lg:ml-12 gap-4 text-base font-medium font-poppins", nav.length <= 8 && "lg:gap-6 lg:text-lg"]}
         >
             {
                 nav.map((item) => {
