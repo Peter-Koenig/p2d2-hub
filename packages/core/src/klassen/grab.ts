@@ -9,9 +9,10 @@ const verwaltung = { offen: false, geschuetzt: true };
 export const grab: FeatureKlasse = {
   featureType: "grab",
   thema: "friedhoefe",
-  version: 1,
+  version: 2,
   name: "graeber",
   label: "Grab",
+  labelMehrzahl: "Gräber",
   titel: "grabnummer",
   geometrie: "MultiPolygon",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },

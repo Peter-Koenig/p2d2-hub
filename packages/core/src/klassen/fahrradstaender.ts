@@ -8,9 +8,10 @@ const verwaltung = { offen: false, geschuetzt: true };
 export const fahrradstaender: FeatureKlasse = {
   featureType: "fahrradstaender",
   thema: "fahrradstaender",
-  version: 1,
+  version: 2,
   name: "fahrradstaender",
   label: "Fahrradständer",
+  labelMehrzahl: "Fahrradständer",
   titel: "inventarnr",
   geometrie: "Point",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },

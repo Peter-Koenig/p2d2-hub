@@ -25,9 +25,10 @@ import {
 } from "../../packages/core/src/navigation";
 
 type Klasse = Record<string, unknown>;
-const klasse = (feature_type: string, label: string, anzahl: number, rest: Klasse = {}): Klasse => ({
+const klasse = (feature_type: string, mehrzahl: string, anzahl: number, rest: Klasse = {}): Klasse => ({
   feature_type,
-  label,
+  label: "Objekt",
+  mehrzahl,
   anzahl,
   weiter: false,
   einheit_id: null,
@@ -52,24 +53,24 @@ const zeile = (gebiet_id: number, eltern_id: number | null, bezeichnung: string,
 });
 
 const koeln = parseGebiet(
-  zeile(512, null, "Köln", [klasse("grab", "Grab", 47122, { weiter: true }), klasse("grabflur", "Grabflur", 356, { weiter: true })], {
+  zeile(512, null, "Köln", [klasse("grab", "Gräber", 47122, { weiter: true }), klasse("grabflur", "Grabflure", 356, { weiter: true })], {
     ist_kommune: true,
     ebene: "Kommune",
   }),
 );
 const nordfriedhof = parseGebiet(
   zeile(9, 512, "Nordfriedhof", [
-    klasse("grab", "Grab", 8740, { weiter: true }),
-    klasse("grabflur", "Grabflur", 87, { einheit_id: 2, zustand: "unbearbeitet" }),
+    klasse("grab", "Gräber", 8740, { weiter: true }),
+    klasse("grabflur", "Grabflure", 87, { einheit_id: 2, zustand: "unbearbeitet" }),
   ]),
 );
 const flur = parseGebiet(
-  zeile(3596, 9, "Nordfriedhof-006D", [klasse("grab", "Grab", 32, { einheit_id: 167 })], { ebene: "Grabflur" }),
+  zeile(3596, 9, "Nordfriedhof-006D", [klasse("grab", "Gräber", 32, { einheit_id: 167 })], { ebene: "Grabflur" }),
 );
 const leer = parseGebiet(zeile(533, 512, "Chorweiler", []));
 const mitRest = parseGebiet(
   zeile(20, 512, "Südfriedhof", [
-    klasse("grab", "Grab", 900, {
+    klasse("grab", "Gräber", 900, {
       weiter: true,
       rest: [{ einheit_id: 77, bezeichnung: "Südfriedhof (Rest)", anzahl: 12, zustand: "unbearbeitet" }],
     }),
@@ -87,8 +88,8 @@ describe("parseGebiet", () => {
       istKommune: false,
       anzahl: 8827,
       klassen: [
-        { featureType: "grab", label: "Grab", anzahl: 8740, weiter: true, einheitId: null, rest: [] },
-        { featureType: "grabflur", label: "Grabflur", anzahl: 87, weiter: false, einheitId: 2, rest: [] },
+        { featureType: "grab", mehrzahl: "Gräber", anzahl: 8740, weiter: true, einheitId: null, rest: [] },
+        { featureType: "grabflur", mehrzahl: "Grabflure", anzahl: 87, weiter: false, einheitId: 2, rest: [] },
       ],
     });
     expect(koeln).toMatchObject({ elternId: null, istKommune: true });
@@ -103,10 +104,10 @@ describe("parseGebiet", () => {
     ["bezeichnung leer", { ...zeile(9, 1, "x", []), bezeichnung: " " }, "bezeichnung"],
     ["klassen kein JSON", { ...zeile(9, 1, "x", []), klassen: "[{" }, "klassen"],
     ["klassen kein Array", { ...zeile(9, 1, "x", []), klassen: "{}" }, "klassen"],
-    ["weiter fehlt", zeile(9, 1, "x", [klasse("grab", "Grab", 1, { weiter: undefined })]), "klassen[0].weiter"],
-    ["einheit_id gebrochen", zeile(9, 1, "x", [klasse("grab", "Grab", 1, { einheit_id: 1.5 })]), "klassen[0].einheit_id"],
-    ["rest fehlt", zeile(9, 1, "x", [klasse("grab", "Grab", 1, { rest: undefined })]), "klassen[0].rest"],
-    ["rest ohne Einheit", zeile(9, 1, "x", [klasse("grab", "Grab", 1, { rest: [{ bezeichnung: "R", anzahl: 1 }] })]), "klassen[0].rest[0].einheit_id"],
+    ["weiter fehlt", zeile(9, 1, "x", [klasse("grab", "Gräber", 1, { weiter: undefined })]), "klassen[0].weiter"],
+    ["einheit_id gebrochen", zeile(9, 1, "x", [klasse("grab", "Gräber", 1, { einheit_id: 1.5 })]), "klassen[0].einheit_id"],
+    ["rest fehlt", zeile(9, 1, "x", [klasse("grab", "Gräber", 1, { rest: undefined })]), "klassen[0].rest"],
+    ["rest ohne Einheit", zeile(9, 1, "x", [klasse("grab", "Gräber", 1, { rest: [{ bezeichnung: "R", anzahl: 1 }] })]), "klassen[0].rest[0].einheit_id"],
   ])("weist zurück und nennt das Feld: %s", (_fall, eingabe, feld) => {
     expect(() => parseGebiet(eingabe)).toThrow(TypeError);
     expect(() => parseGebiet(eingabe)).toThrow(`Gebiet: ${feld} muss`);

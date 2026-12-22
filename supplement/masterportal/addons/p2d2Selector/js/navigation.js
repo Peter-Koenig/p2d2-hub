@@ -4,14 +4,6 @@
 // ERZEUGT, nicht ändern. Quelle: packages/core/src/navigation/navigation.ts
 // Neu erzeugen: npm run generate:masterportal-navigation
 
-/**
- * Mehrzahl der Klassen. Das WFS liefert nur die Einzahl (`label`); eine Klasse
- * ohne Eintrag erscheint damit.
- */
-const MEHRZAHL = {
-    grab: "Gräber",
-    grabflur: "Grabflure",
-};
 const FRAGE = "Was möchten Sie tun?";
 const LEER = "Hier gibt es nichts zu bearbeiten.";
 const ZAHL = new Intl.NumberFormat("de-DE");
@@ -58,7 +50,7 @@ function parseKlassen(wert) {
         const k = objekt(eintrag, feld);
         return {
             featureType: text(k.feature_type, `${feld}.feature_type`),
-            label: text(k.label, `${feld}.label`),
+            mehrzahl: text(k.mehrzahl, `${feld}.mehrzahl`),
             anzahl: ganzzahl(k.anzahl, `${feld}.anzahl`),
             weiter: wahrheitswert(k.weiter, `${feld}.weiter`),
             einheitId: ganzzahlOderNull(k.einheit_id, `${feld}.einheit_id`),
@@ -121,9 +113,6 @@ export function layerFehlt(httpStatus) {
 function gezaehlt(gebiet, klasse) {
     return gebiet.klassen.filter((k) => klasse === null || k.featureType === klasse);
 }
-function mehrzahl(klasse) {
-    return MEHRZAHL[klasse.featureType] ?? klasse.label;
-}
 /**
  * Mögliche Schritte in einem Gebiet: ganze Arbeitseinheiten, nächste Ebene,
  * Restflächen. Leer, wenn es dort nichts zu bearbeiten gibt.
@@ -134,7 +123,7 @@ export function auswahlFuer(gebiet, klasse = null) {
     const reste = [];
     for (const k of gezaehlt(gebiet, klasse)) {
         const { featureType, anzahl } = k;
-        const bezeichnung = mehrzahl(k);
+        const bezeichnung = k.mehrzahl;
         if (k.einheitId !== null) {
             einheiten.push({ art: "bearbeiten", featureType, einheitId: k.einheitId, bezeichnung, anzahl });
         }
@@ -193,7 +182,7 @@ export function aktuelleStufe(pfad) {
 export function stufenText({ gebiet, klasse }) {
     const k = gebiet.klassen.find((eintrag) => eintrag.featureType === klasse);
     return k && gebiet.klassen.length > 1
-        ? `${gebiet.bezeichnung} · ${mehrzahl(k)}`
+        ? `${gebiet.bezeichnung} · ${k.mehrzahl}`
         : gebiet.bezeichnung;
 }
 /** Arbeitseinheiten des angezeigten Gebiets selbst, ohne den Weg nach unten. */
@@ -218,7 +207,7 @@ export function kartenText(pfad, gebiet) {
     const klassen = gezaehlt(gebiet, aktuelleStufe(pfad).klasse).filter((k) => k.anzahl > 0);
     const zeilen = klassen.length === 1
         ? [ZAHL.format(klassen[0].anzahl)]
-        : klassen.map((k) => `${ZAHL.format(k.anzahl)} ${mehrzahl(k)}`);
+        : klassen.map((k) => `${ZAHL.format(k.anzahl)} ${k.mehrzahl}`);
     return [gebiet.bezeichnung, ...zeilen].join("\n");
 }
 /** Hinweis neben dem Krümelpfad: was in der Karte gewählt werden kann. */

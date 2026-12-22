@@ -29,8 +29,8 @@ const quadrat = (x: number, y: number, seite: number) => ({
   type: "Polygon",
   coordinates: [[[x, y], [x + seite, y], [x + seite, y + seite], [x, y + seite], [x, y]]],
 });
-const klasse = (feature_type: string, label: string, anzahl: number, einheit_id: number | null) => ({
-  feature_type, label, anzahl, weiter: einheit_id === null, einheit_id, zustand: null, rest: [],
+const klasse = (feature_type: string, mehrzahl: string, anzahl: number, einheit_id: number | null) => ({
+  feature_type, label: "Objekt", mehrzahl, anzahl, weiter: einheit_id === null, einheit_id, zustand: null, rest: [],
 });
 const zeile = (gebiet_id: number, eltern_id: number | null, ebene: string, bezeichnung: string, klassen: any[], geometry: unknown) => ({
   type: "Feature",
@@ -41,15 +41,15 @@ const zeile = (gebiet_id: number, eltern_id: number | null, ebene: string, bezei
     ist_kommune: eltern_id === null, anzahl: klassen.reduce((n, k) => n + k.anzahl, 0), klassen: JSON.stringify(klassen),
   },
 });
-const KOELN = [klasse("grab", "Grab", 40, null), klasse("grabflur", "Grabflur", 3, null)];
-const NORD = zeile(9, 512, "Friedhof", "Nordfriedhof", [klasse("grab", "Grab", 40, null), klasse("grabflur", "Grabflur", 3, 2)], quadrat(1, 1, 3));
+const KOELN = [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, null)];
+const NORD = zeile(9, 512, "Friedhof", "Nordfriedhof", [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, 2)], quadrat(1, 1, 3));
 const EBENEN: Record<string, unknown[]> = {
   "gebiet_id=512": [
     NORD,
     zeile(512, null, "Kommune", "Köln", KOELN, quadrat(0, 0, 10)),
     zeile(10, 512, "Friedhof", "Leerfriedhof", [], quadrat(5, 5, 2)),
   ],
-  "gebiet_id=9": [NORD, zeile(3596, 9, "Grabflur", "Nordfriedhof-006D", [klasse("grab", "Grab", 32, 167)], quadrat(1, 1, 1))],
+  "gebiet_id=9": [NORD, zeile(3596, 9, "Grabflur", "Nordfriedhof-006D", [klasse("grab", "Gräber", 32, 167)], quadrat(1, 1, 1))],
 };
 
 type Antwort = { status?: number; features?: unknown[] };
