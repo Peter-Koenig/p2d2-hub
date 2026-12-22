@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
 import {
-  ApiFehler, PRUEFPUNKTE, akteurAnonym, akteurPerson, entwurfKennungen, pruefeAttributwert, pruefeAuftrag, pruefeEntwurf,
+  ApiFehler, PRUEFPUNKTE, akteurAnonym, akteurPerson, entwurfKennungen, ladeEinheit, pruefeAttributwert, pruefeAuftrag, pruefeEntwurf,
   pruefeGeometrie, pruefeInhaber, pruefeVerwaltung, schliesseAb, sha256Hex, type AbschlussAuftrag, type Aufrufer, type Kontext, type Sitzung,
 } from "@p2d2/core/sitzungen";
 
@@ -117,6 +117,22 @@ describe("Rechte", () => {
     expect(() => pruefeInhaber(offen, aufrufer({ tokenHash: "h" }))).not.toThrow();
     expect(fehlerVon(() => pruefeInhaber(offen, aufrufer({ person, tokenHash: "x" }))).status).toBe(403);
     expect(fehlerVon(() => pruefeInhaber(offen, aufrufer({}))).status).toBe(403);
+  });
+});
+
+describe("ladeEinheit", () => {
+  const k = (zeilen: unknown[]) => ({ schema: "p2d2_fv", db: { begin: (fn: any) => fn({ unsafe: async (sql: string) => (/kommune_frei/.test(sql) ? zeilen : []) }) } }) as unknown as Kontext;
+  const antwort = async (zeilen: unknown[], modus: "offen" | "geschuetzt") =>
+    ladeEinheit(k(zeilen), "grab", 1, modus).then((r) => r.wpName, ({ status, code, message, details }) => ({ status, code, message, details }));
+
+  it("behandelt eine Einheit ohne Freigabe der Kommune im offenen Modus wie eine unbekannte", async () => {
+    const unbekannt = await antwort([], "offen");
+    expect(unbekannt).toMatchObject({ status: 404, code: "EINHEIT_UNBEKANNT" });
+    expect(await antwort([{ wp_name: "de-Köln", frei: false }], "offen")).toEqual(unbekannt);
+    expect(await antwort([{ wp_name: "de-Köln", frei: true }], "offen")).toBe("de-Köln");
+  });
+  it("lässt den geschützten Modus auch ohne Freigabe zu", async () => {
+    expect(await antwort([{ wp_name: "de-Köln", frei: false }], "geschuetzt")).toBe("de-Köln");
   });
 });
 

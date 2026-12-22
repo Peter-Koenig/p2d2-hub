@@ -102,7 +102,11 @@ export function pruefeOffen(s: Sitzung): void {
   if (!istOffen(s)) throw new ApiFehler(410, "SITZUNG_BEENDET", "Die Sitzung ist nicht mehr aktiv.", { zustand: s.zustand });
 }
 
-/** Klasse, Modus und Kommune der Einheit, bevor Rechte geprüft werden. */
+/**
+ * Klasse, Modus und Kommune der Einheit, bevor Rechte geprüft werden. Der offene
+ * Modus zeigt Daten ohne Anmeldung und setzt deshalb wie die öffentlichen Layer
+ * die Freigabe der Kommune voraus. Fehlt sie, gilt die Einheit als unbekannt.
+ */
 export async function ladeEinheit(k: Kontext, featureType: string, einheitId: number, modus: Modus) {
   const klasse = klasseOder404(featureType);
   if (!klasse.modi.includes(modus)) {
@@ -110,11 +114,13 @@ export async function ladeEinheit(k: Kontext, featureType: string, einheitId: nu
   }
   const [e] = await abfrage(
     k,
-    `SELECT k.wp_name FROM ${tab(k, "wf_arbeitseinheiten")} e JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
+    `SELECT k.wp_name, EXISTS (SELECT 1 FROM ${tab(k, "wf_veroeffentlichungsfreigaben")} f
+                                WHERE f.kommune_id = e.kommune_id AND f.feature_type = e.feature_type AND f.kommune_frei) AS frei
+       FROM ${tab(k, "wf_arbeitseinheiten")} e JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
       WHERE e.feature_type = $1 AND e.einheit_id = $2`,
     [featureType, einheitId],
   );
-  if (!e) throw new ApiFehler(404, "EINHEIT_UNBEKANNT", "Diese Arbeitseinheit gibt es nicht.");
+  if (!e || (modus === "offen" && !e.frei)) throw new ApiFehler(404, "EINHEIT_UNBEKANNT", "Diese Arbeitseinheit gibt es nicht.");
   return { klasse, wpName: e.wp_name as string };
 }
 
