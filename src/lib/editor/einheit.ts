@@ -47,20 +47,28 @@ export interface EinheitZeile {
   anzahl: number;
 }
 
-/** Einzige Arbeitseinheit dieses Namens; `null`, wenn es keine oder mehrere gibt. */
-export async function findeEinheit(k: Kontext, wpName: string, bezeichnung: string) {
+/** Rechteck in EPSG:4326: West, Süd, Ost, Nord */
+export type Ausdehnung = [number, number, number, number];
+
+/**
+ * Arbeitseinheit eines Themas, deren Gebiet dem Rechteck entspricht. Namen taugen dafür nicht:
+ * Eine Fläche heißt in OSM oft anders („Deutzer Friedhof“) als die Arbeitseinheit („Deutz“).
+ * Das Verhältnis zweier Flächen am selben Ort lässt sich auch in Grad bilden.
+ */
+export async function findeEinheitAnOrt(k: Kontext, wpName: string, thema: string, ausdehnung: Ausdehnung) {
   try {
-    const zeilen = await k.db.unsafe(
-      `SELECT c.thema, e.feature_type, e.einheit_id
+    const [z] = await k.db.unsafe(
+      `SELECT e.feature_type, e.einheit_id
          FROM ${tab(k, "wf_arbeitseinheiten")} e
          JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
          JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
-        WHERE normalize(k.wp_name::text) = normalize($1::text) AND normalize(e.bezeichnung) = normalize($2::text) LIMIT 2`,
-      [wpName, bezeichnung],
+        CROSS JOIN ST_MakeEnvelope($3::float8, $4::float8, $5::float8, $6::float8, 4326) r
+        CROSS JOIN LATERAL (SELECT ST_Area(ST_Intersection(r, ST_Envelope(e.gebiet))) / ST_Area(ST_Union(r, ST_Envelope(e.gebiet))) AS deckung) d
+        WHERE normalize(k.wp_name::text) = normalize($1::text) AND c.thema = $2 AND e.gebiet && r AND d.deckung > 0.5
+        ORDER BY d.deckung DESC LIMIT 1`,
+      [wpName, thema, ...ausdehnung],
     );
-    if (zeilen.length !== 1) return null;
-    const [z] = zeilen;
-    return { thema: z.thema as string, featureType: z.feature_type as string, einheitId: z.einheit_id as number };
+    return z ? { thema, featureType: z.feature_type as string, einheitId: z.einheit_id as number } : null;
   } catch (e) {
     throw fehlerAusDb(e);
   }

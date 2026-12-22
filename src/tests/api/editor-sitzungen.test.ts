@@ -156,6 +156,23 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     await sql.end();
   });
 
+  it("führt frühere Editor-Adressen aus dem Masterportal nach der Lage zum Friedhof", async () => {
+    // So ruft das Portal auf: Name der Fläche in OSM, Ausdehnung als Rechteck ihrer UTM-Koordinaten
+    const ziel = async (name: string, extent: string, typ = "cemetery") => {
+      const suche = new URLSearchParams({ wp_name: "de-Köln", container_type: typ, name, extent, projection: "EPSG:25832", osm_admin_level: "8" });
+      const r = await fetch(`${URL_BASIS}/feature-editor/${encodeURIComponent(name)}?${suche}`, { redirect: "manual" });
+      return new URL(r.headers.get("location")!, URL_BASIS).pathname;
+    };
+    const { deutz, nord, neu } = Object.fromEntries((await q("SELECT CASE bezeichnung WHEN 'Deutz' THEN 'deutz' WHEN 'Nordfriedhof' THEN 'nord' WHEN 'Rheinkassel' THEN 'rhein' ELSE 'neu' END AS n, einheit_id FROM wf_arbeitseinheiten WHERE feature_type = 'grabflur'")).map((z) => [z.n, `/editor/friedhoefe/grabflur/${z.einheit_id}`]));
+    expect(await ziel("Deutzer Friedhof", "6.9841923,50.9212966,6.9918274,50.928817")).toBe(deutz);
+    expect(await ziel("Nordfriedhof", "6.93745,50.97539,6.94635,50.97905")).toBe(nord);
+    expect(await ziel("Nordfriedhof (neuer Teil)", "6.93205,50.97689,6.94272,50.98411")).toBe(neu);
+    // Ohne Daten an dieser Stelle, ohne brauchbare Ausdehnung, kein Friedhof
+    expect(await ziel("Melatenfriedhof", "6.909,50.935,6.923,50.944")).toBe("/");
+    for (const extent of ["", "1,2,3", "a,b,c,d", "6.99,50.93,6.98,50.92"]) expect(await ziel("Deutzer Friedhof", extent)).toBe("/");
+    expect(await ziel("Deutz", "6.9841923,50.9212966,6.9918274,50.928817", "administrative")).toBe("/");
+  });
+
   describe("geschützter Modus", () => {
     let id: number;
     let features: any[];

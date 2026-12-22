@@ -2,19 +2,24 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Frühere Adresse des Feature-Editors, noch im Masterportal und in
-// Lesezeichen. Führt zur gleichnamigen Arbeitseinheit, sonst zur Hauptkarte.
+// Lesezeichen. Führt zur Arbeitseinheit des Friedhofs an dieser Stelle, sonst
+// zur Hauptkarte. Andere Flächen haben den Editor nie geöffnet.
 import { editorAdresse } from "@p2d2/core/navigation";
 import { ApiFehler } from "@p2d2/core/sitzungen";
-import { findeEinheit } from "../../lib/editor/einheit";
+import { findeEinheitAnOrt, type Ausdehnung } from "../../lib/editor/einheit";
 import { protokolliere } from "../../lib/editor/route";
 import { leseKontext } from "../../lib/editor/umgebung";
 
 const { searchParams } = Astro.url;
 const wpName = searchParams.get("wp_name") ?? "";
-const name = searchParams.get("name") ?? "";
-let einheit: Awaited<ReturnType<typeof findeEinheit>> = null;
+const extent = (searchParams.get("extent") ?? "").split(",").map((w) => (w.trim() ? Number(w) : NaN));
+const [west, sued, ost, nord] = extent;
+const gueltig = extent.length === 4 && extent.every(Number.isFinite) && west < ost && sued < nord;
+let einheit: Awaited<ReturnType<typeof findeEinheitAnOrt>> = null;
 try {
-  if (wpName && name) einheit = await findeEinheit(leseKontext(), wpName, name);
+  if (wpName && gueltig && searchParams.get("container_type") === "cemetery") {
+    einheit = await findeEinheitAnOrt(leseKontext(), wpName, "friedhoefe", extent as Ausdehnung);
+  }
 } catch (e) {
   if (!(e instanceof ApiFehler)) throw e;
   protokolliere("Frühere Editor-Adresse", e);
