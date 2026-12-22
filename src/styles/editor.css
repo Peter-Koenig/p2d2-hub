@@ -71,6 +71,10 @@ body:has(.ed-arbeitsbereich) > main { min-height: 0; }
 .ed-feld > span { display: block; color: #475569; }
 .ed-feld :is(input, select, textarea) { width: 100%; padding: 0.375rem 0.5rem; border: 1px solid #94a3b8; border-radius: 0.25rem; background: #fff; font-size: 1rem; }
 .ed-haken { display: flex; gap: 0.5rem; align-items: baseline; margin-top: 0.5rem; font-size: 0.875rem; }
+@media (pointer: coarse) {
+  .ed-haken { padding-block: 0.375rem; }
+  .ed-haken input { flex: none; width: 1.25rem; height: 1.25rem; align-self: center; }
+}
 .ed-erklaerung { margin-top: 1rem; }
 .ed-erklaerung + .ed-klein { margin-top: 0.75rem; }
 .ed-ebene { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 0.75rem; margin-top: 0.5rem; }
