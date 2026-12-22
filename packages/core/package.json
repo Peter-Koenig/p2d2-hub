@@ -44,6 +44,14 @@
       "types": "./dist/wfst/wfst.d.ts",
       "import": "./dist/wfst/wfst.js"
     },
+    "./wfst/gml": {
+      "types": "./dist/wfst/gml.d.ts",
+      "import": "./dist/wfst/gml.js"
+    },
+    "./wfst/transaktion": {
+      "types": "./dist/wfst/transaktion.d.ts",
+      "import": "./dist/wfst/transaktion.js"
+    },
     "./wfst/wfs-url": {
       "types": "./dist/wfst/wfs-url.d.ts",
       "import": "./dist/wfst/wfs-url.js"
@@ -67,6 +75,10 @@
     "./klassen": {
       "types": "./dist/klassen/index.d.ts",
       "import": "./dist/klassen/index.js"
+    },
+    "./sitzungen": {
+      "types": "./dist/sitzungen/index.d.ts",
+      "import": "./dist/sitzungen/index.js"
     },
     "./qs/types": {
       "types": "./dist/qs/types.d.ts",

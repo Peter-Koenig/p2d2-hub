@@ -106,11 +106,16 @@ export interface StageConfig {
   geoPrefix: string;
 }
 
-export function resolveStageFromUrl(hostname: string): StageConfig {
-  const GEO_PREFIX_EXCEPTIONS: Record<string, string> = {
-    develop: "dev",
-  };
+const GEO_PREFIX_EXCEPTIONS: Record<string, string> = {
+  develop: "dev",
+};
 
+/** GeoServer-Workspace einer Stage. */
+export function geoPrefixFuerStage(stage: string): string {
+  return GEO_PREFIX_EXCEPTIONS[stage] ?? stage;
+}
+
+export function resolveStageFromUrl(hostname: string): StageConfig {
   const host = hostname.split(":")[0].toLowerCase();
 
   if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") {
@@ -125,10 +130,8 @@ export function resolveStageFromUrl(hostname: string): StageConfig {
 
   if (subdomain.startsWith("f-")) {
     const shortName = subdomain.slice(2);
-    const geoPrefix = GEO_PREFIX_EXCEPTIONS[shortName] ?? shortName;
-    return { stage: shortName, geoPrefix };
+    return { stage: shortName, geoPrefix: geoPrefixFuerStage(shortName) };
   }
 
-  const geoPrefix = GEO_PREFIX_EXCEPTIONS[subdomain] ?? subdomain;
-  return { stage: subdomain, geoPrefix };
+  return { stage: subdomain, geoPrefix: geoPrefixFuerStage(subdomain) };
 }
