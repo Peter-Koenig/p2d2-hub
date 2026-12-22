@@ -17,12 +17,15 @@
 .ed-leer h1 { font-size: 1.25rem; font-weight: 600; }
 .ed-leer a, .ed-dialog p a { color: #1d4ed8; text-decoration: underline; }
 
+/* Feste Höhe: Sonst wächst die Karte mit dem Formular und der Ausschnitt verschiebt sich */
+body:has(.ed-arbeitsbereich) { height: 100dvh; min-height: 0; overflow: hidden; }
+body:has(.ed-arbeitsbereich) > main { min-height: 0; }
 .ed-arbeitsbereich {
-  flex: none; /* sonst wächst die Karte mit dem Formular und verschiebt den Ausschnitt */
+  flex: 1 1 0;
+  min-height: 0;
   position: relative;
   display: grid;
   grid-template: "leiste karte seite" minmax(0, 1fr) "fuss fuss fuss" auto / 6.5rem minmax(0, 1fr) 19rem;
-  height: calc(100dvh - 3.0625rem);
   background: #fff;
 }
 .ed-leiste { grid-area: leiste; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; overflow-y: auto; border-right: 1px solid #e2e8f0; }
@@ -81,4 +84,8 @@ dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34
   .ed-leiste hr { display: none; }
   .ed-seite { border-left: 0; border-top: 1px solid #e2e8f0; }
   .ed-meldungen { width: 90%; }
+  .ed-kopf h1 { font-size: 0.9375rem; }
+  .ed-fuss { gap: 0.375rem 0.75rem; padding: 0.375rem 0.75rem; }
+  .ed-fuss .ed-klein { display: none; }
+  .ed-fuss button { padding: 0.375rem 0.625rem; }
 }
