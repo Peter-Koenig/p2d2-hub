@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// Erzeugtes Navigationsmodul des Add-ons p2d2Selector: aktuell, eigenständig, gleiches Verhalten wie die Quelle.
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { OUTPUT_FILE, SOURCE_FILE, buildModule } from "../../scripts/generate-masterportal-navigation.mjs";
+import * as quelle from "../../packages/core/src/navigation";
+import * as erzeugt from "../../supplement/masterportal/addons/p2d2Selector/js/navigation.js";
+
+const generated = readFileSync(OUTPUT_FILE, "utf8");
+
+describe("js/navigation.js (erzeugt)", () => {
+  it("entspricht packages/core/src/navigation/navigation.ts", () => {
+    expect(
+      generated === buildModule(readFileSync(SOURCE_FILE, "utf8")),
+      "veraltet, neu erzeugen: npm run generate:masterportal-navigation",
+    ).toBe(true);
+  });
+
+  it("ist als erzeugt gekennzeichnet und importiert nichts", () => {
+    expect(generated).toContain("ERZEUGT, nicht ändern");
+    expect(generated).not.toMatch(/^\s*import\b|\bimport\(|\brequire\(/m);
+  });
+
+  it("exportiert dieselben Funktionen und Werte", () => {
+    expect(Object.keys(erzeugt).sort()).toEqual(Object.keys(quelle).sort());
+  });
+
+  it("liefert dieselben Ergebnisse", () => {
+    const zeile = (gebiet_id: number, eltern_id: number | null, klassen: unknown[]) => ({
+      thema: "friedhoefe",
+      gebiet_id,
+      eltern_id,
+      ebene: "Friedhof",
+      bezeichnung: `Gebiet ${gebiet_id}`,
+      ist_kommune: eltern_id === null,
+      anzahl: 10,
+      klassen: JSON.stringify(klassen),
+    });
+    const grab = { feature_type: "grab", label: "Grab", anzahl: 9000, weiter: true, einheit_id: null, rest: [] };
+    const flur = { feature_type: "grabflur", label: "Grabflur", anzahl: 87, weiter: false, einheit_id: 2, rest: [] };
+    const lauf = (m: typeof quelle) => {
+      const kommune = m.parseGebiet(zeile(512, null, [grab]));
+      const friedhof = m.parseGebiet(zeile(9, 512, [grab, flur]));
+      const pfad = m.pfadVor(m.pfadAb(kommune), friedhof, "grab");
+      const folge = m.klickfolge(m.pfadAb(kommune), friedhof);
+      return {
+        cql: [m.einstiegCql("friedhoefe", "de-L'x"), m.ebeneCql("friedhoefe", 9)],
+        folge,
+        texte: folge?.schritte.map(m.schrittText),
+        pfad: pfad.map(m.stufenText),
+        karte: m.kartenText(m.pfadAb(kommune), friedhof),
+      };
+    };
+    expect(lauf(erzeugt as unknown as typeof quelle)).toEqual(lauf(quelle));
+  });
+
+  it("der Generator lehnt eine Quelle mit Importen ab", () => {
+    expect(() => buildModule('import { x } from "./y";\nexport const z = x;\n')).toThrow("darf nichts importieren");
+  });
+});

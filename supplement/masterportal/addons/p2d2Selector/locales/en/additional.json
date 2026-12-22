@@ -4,6 +4,7 @@
             "name": "Public-Public Data-DNA",
             "kommunen": "Municipality",
             "kategorien": "Category",
+            "gebiete": "Areas",
             "loading": "Loading selection …",
             "failed": "Selection could not be loaded ({{reason}}).",
             "retry": "Reload",

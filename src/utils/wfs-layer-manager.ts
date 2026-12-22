@@ -1,408 +1,351 @@
 // SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: WFS-Layer-Manager: dynamische Layer aus GeoServer für Hauptkarte
-/**
- * WFS Layer Manager - Complete corrected version
- * State-of-the-Art WFS Layer Management für p2d2
- *
- * Uses anonymous WFS read access (no credentials required).
- */
+//
+// Zeigt zur Auswahl aus Kommune und Kategorie die Gebiete des Layers `gebiete`,
+// Ebene für Ebene (Logik in @p2d2/core/navigation). Themen ohne Einträge dort
+// zeigen wie bisher die Container aus `geo-containers`. Gelesen wird anonym.
 
 import { Map as OLMap } from "ol";
+import type Feature from "ol/Feature";
+import type { FeatureLike } from "ol/Feature";
+import type { Coordinate } from "ol/coordinate";
+import type { Pixel } from "ol/pixel";
+import { getArea } from "ol/extent";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
-import { Style, Stroke, Fill } from "ol/style";
+import { Style } from "ol/style";
 import GeoJSON from "ol/format/GeoJSON";
+import { getOsmAdminLevel } from "@p2d2/core";
+import {
+  EINSTIEG_FELDER,
+  aktuelleStufe,
+  ebeneCql,
+  ebenenHinweis,
+  einstiegCql,
+  gebietAmZeiger,
+  kartenText,
+  layerFehlt,
+  parseGebiet,
+  pfadAb,
+  pfadVor,
+  pfadZurueck,
+  rolle,
+} from "@p2d2/core/navigation";
+import type { Gebiet, Navigationspfad } from "@p2d2/core/navigation";
 import { wfsAuthClient } from "./wfs-auth";
 import { dispatchCrossWindowEvent } from "./cross-window-events";
 import { P2D2EventType } from "./events";
 import { mapState } from "./map-state";
+import { FLAECHE, gebietStil } from "./gebiet-stil";
 import type { KommuneData } from "./kommune-utils";
-import { getOsmAdminLevel } from "@p2d2/core";
 
-// Type definitions
-interface WFSLayerConfig {
-  wpName: string;
-  containerType: string;
-  osmAdminLevel: number;
+/** Was die Karte zeigt; Grundlage für Krümelpfad und Klicks. */
+export interface Kartenansicht {
+  status: "leer" | "laden" | "bereit" | "fehler";
+  /** null ohne Auswahl und bei Themen ohne Gebiete. */
+  pfad: Navigationspfad | null;
+  hinweis: string;
+}
+
+type FeatureCollection = { features: { properties: unknown }[] };
+
+/** WFS-Layer der Sicht v_gebiete im Workspace der Stage. */
+const GEBIETE_LAYER = "gebiete";
+/** Feature-Eigenschaft mit dem geprüften Gebiet. */
+const GEBIET = "gebiet";
+const LEER: Kartenansicht = { status: "leer", pfad: null, hinweis: "" };
+/** Rand um das angezeigte Gebiet: oben Krümelpfad (schmal tiefer, siehe feature-popup.css), unten Schaltflächen. */
+const rand = (breite: number) => [breite < 640 ? 124 : 64, 24, 84, 24];
+
+/** Gebiet eines Features; null bei Features aus geo-containers. */
+export function gebietVon(feature: FeatureLike): Gebiet | null {
+  return feature.get(GEBIET) ?? null;
 }
 
 export class WFSLayerManager {
-  private map: OLMap;
-  private activeLayer: VectorLayer<VectorSource> | null = null;
-  private vectorSource: VectorSource | null = null;
-  private currentState: {
-    kommune: KommuneData | null;
-    categorySlug: string | null;
-  } = { kommune: null, categorySlug: null };
-  private layerCache = new Map<string, VectorLayer<VectorSource>>();
-  private unsubscribe: (() => void) | null = null;
-  private isRequestPending: boolean = false;
-  private lastLoadedSignature: string = "";
+  private readonly map: OLMap;
+  private readonly source = new VectorSource();
+  private readonly format = new GeoJSON({ dataProjection: "EPSG:4326" });
+  private readonly beobachter = new Set<(ansicht: Kartenansicht) => void>();
+  private ansicht: Kartenansicht = LEER;
+  /** Zuletzt gezeigte Daten in EPSG:4326, für den Wechsel der Kartenprojektion. */
+  private daten: FeatureCollection | null = null;
+  private projektion: string;
+  private signatur = "";
+  private abfrage: AbortController | null = null;
 
   constructor(map: OLMap) {
     this.map = map;
-
-    // Create vector source and layer
-    this.vectorSource = new VectorSource();
-    const vectorLayer = new VectorLayer({
-      source: this.vectorSource,
-      style: new Style({
-        stroke: new Stroke({
-          color: "#FF6900",
-          width: 2,
-        }),
-        fill: new Fill({
-          color: "rgba(255, 105, 0, 0.1)",
-        }),
+    this.projektion = this.kartenprojektion();
+    map.addLayer(
+      new VectorLayer({
+        source: this.source,
+        style: new Style(FLAECHE),
+        // Ist kein Platz für alle Texte, bleiben die Gebiete mit den meisten Objekten beschriftet.
+        declutter: true,
+        renderOrder: (a, b) => (gebietVon(b)?.anzahl ?? 0) - (gebietVon(a)?.anzahl ?? 0),
       }),
-      visible: true,
+    );
+    map.on("change:view", () => {
+      if (this.kartenprojektion() !== this.projektion) {
+        this.zeichne();
+      }
     });
-    this.map.addLayer(vectorLayer);
-    this.activeLayer = vectorLayer;
-
-    // Initialize state subscription
-    this.initStateSubscription();
-
-    console.log(
-      "[WFSLayerManager] Initialized with reactive state subscription",
+    mapState.subscribe((state) =>
+      this.uebernehmeAuswahl(state.selectedKommune, state.selectedCategory),
     );
   }
 
-  /**
-   * Initialize subscription to mapState changes
-   */
-  private initStateSubscription(): void {
-    this.unsubscribe = mapState.subscribe((state) => {
-      this.updateLayerBasedOnState(
-        state.selectedKommune,
-        state.selectedCategory,
-      );
-    });
+  /** Meldet jede Änderung der Ansicht, sofort auch die aktuelle. */
+  beobachte(melde: (ansicht: Kartenansicht) => void): void {
+    this.beobachter.add(melde);
+    melde(this.ansicht);
   }
 
-  /**
-   * Update layer based on current mapState
-   */
-  private async updateLayerBasedOnState(
-    kommune: KommuneData | null,
-    categorySlug: string | null,
-  ): Promise<void> {
-    console.log("[WFS] State update:", {
-      kommune: kommune?.slug,
-      categorySlug,
-      signature: `${kommune?.slug}|${categorySlug}`,
-    });
-
-    // If either kommune or category is missing, clear layer
-    if (!kommune || !categorySlug) {
-      console.log("[WFS] Missing state component, clearing layer");
-      this.clearLayer();
-      this.lastLoadedSignature = "";
-      this.currentState = { kommune: null, categorySlug: null };
-      return;
-    }
-
-    // Calculate signature to avoid unnecessary reloads
-    const signature = `${kommune.slug}|${categorySlug}`;
-    if (signature === this.lastLoadedSignature) {
-      console.log("[WFS] Signature unchanged, skipping reload");
-      return;
-    }
-
-    // Check if request is already pending
-    if (this.isRequestPending) {
-      console.log("[WFS] Request already pending, skipping");
-      return;
-    }
-
-    // Update signature and load layer
-    this.lastLoadedSignature = signature;
-    await this.loadLayer(kommune, categorySlug);
+  getAnsicht(): Kartenansicht {
+    return this.ansicht;
   }
 
-  /**
-   * Load WFS layer for kommune and category
-   */
-  private async loadLayer(
-    kommune: KommuneData,
-    categorySlug: string,
-  ): Promise<void> {
+  /** Feature des Gebiets am Zeiger; null ohne Gebiete oder Treffer. */
+  gebietBei(coordinate: Coordinate, pixel: Pixel): FeatureLike | null {
+    const { pfad } = this.ansicht;
+    if (!pfad) return null;
+    const flaechen = this.source.getFeaturesAtCoordinate(coordinate);
+    const beschriftet = this.map.getFeaturesAtPixel(pixel, { hitTolerance: 4 });
+    const id = gebietAmZeiger(
+      pfad,
+      flaechen.flatMap((f) => {
+        const gebietId = gebietVon(f)?.gebietId;
+        const extent = f.getGeometry()?.getExtent();
+        return gebietId && extent ? [{ gebietId, groesse: getArea(extent) }] : [];
+      }),
+      beschriftet.flatMap((f) => gebietVon(f)?.gebietId ?? []),
+    );
+    return [...flaechen, ...beschriftet].find((f) => gebietVon(f)?.gebietId === id) ?? null;
+  }
+
+  /** Zeigt die Kinder eines Gebiets; ab dort zählt nur noch `klasse`. */
+  weiter(gebiet: Gebiet, klasse: string): Promise<void> {
+    return this.wechsle((pfad) => pfadVor(pfad, gebiet, klasse));
+  }
+
+  /** Geht im Krümelpfad zur Stufe `index` zurück. */
+  zurueck(index: number): Promise<void> {
+    return this.wechsle((pfad) => pfadZurueck(pfad, index));
+  }
+
+  private async wechsle(ziel: (pfad: Navigationspfad) => Navigationspfad): Promise<void> {
+    const { pfad } = this.ansicht;
+    if (!pfad) return;
+    const signal = this.neueAbfrage();
+    this.melde({ ...this.ansicht, status: "laden" });
     try {
-      this.isRequestPending = true;
+      await this.zeigeEbene(ziel(pfad), signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      console.error("[WFS] Ebene nicht ladbar:", error);
+      this.melde({ status: "fehler", pfad, hinweis: "Laden fehlgeschlagen. Bitte erneut wählen." });
+    }
+  }
 
-      // Dispatch load start event
-      dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_START, {
-        layerName: `${kommune.wpName}-${categorySlug}`,
-        kommuneSlug: kommune.slug,
-        categorySlug,
-        timestamp: Date.now(),
-      });
-
-      // Get container type from category
-      const containerType = this.getContainerType(categorySlug);
-      const osmAdminLevel = this.getOsmAdminLevel(kommune, containerType);
-
-      // Build CQL filter with correct field names for WFS (backend schema: wp_name, container_type, osm_admin_level)
-      const cqlFilter = `wp_name='${kommune.wpName}' AND container_type='${containerType}' AND osm_admin_level=${osmAdminLevel}`;
-      console.log("[WFS] CQL Filter:", cqlFilter);
-
-      // Build WFS URL (anonymous read access)
-      const wfsUrl = wfsAuthClient.buildWFSURL("geo-containers", {
-        CQL_FILTER: cqlFilter,
-        srsName: "EPSG:4326",
-      });
-      console.log("[WFS] Request URL:", wfsUrl);
-
-      // Fetch GeoJSON data (anonymous)
-      const response = await wfsAuthClient.fetchWFS(wfsUrl);
-      if (!response.ok) {
-        throw new Error(
-          `WFS request failed: ${response.status} ${response.statusText}`,
-        );
+  private uebernehmeAuswahl(kommune: KommuneData | null, thema: string | null): void {
+    if (!kommune || !thema) {
+      if (this.signatur !== "") {
+        this.signatur = "";
+        this.abfrage?.abort();
+        this.daten = null;
+        this.zeichne();
+        this.melde(LEER);
       }
+      return;
+    }
+    const signatur = `${kommune.slug}|${thema}`;
+    if (signatur !== this.signatur) {
+      this.signatur = signatur;
+      void this.ladeAuswahl(kommune, thema);
+    }
+  }
 
-      const geoJson = await response.json();
-      const features = new GeoJSON().readFeatures(geoJson, {
-        dataProjection: "EPSG:4326",
-        featureProjection: this.map.getView().getProjection(),
-      });
+  private async ladeAuswahl(kommune: KommuneData, thema: string): Promise<void> {
+    const signal = this.neueAbfrage();
+    const ereignis = () => ({
+      layerName: `${kommune.wpName}-${thema}`,
+      kommuneSlug: kommune.slug,
+      categorySlug: thema,
+      timestamp: Date.now(),
+    });
 
-      console.log(`[WFS] Loaded ${features.length} features`);
-
-      // Clear existing features and add new ones
-      this.vectorSource?.clear();
-      this.vectorSource?.addFeatures(features);
-
-      // Update current state and ensure layer is visible
-      this.currentState = { kommune, categorySlug };
-      if (this.activeLayer) {
-        this.activeLayer.setVisible(true);
+    this.daten = null;
+    this.zeichne();
+    this.melde({ status: "laden", pfad: null, hinweis: "Gebiete werden geladen …" });
+    dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_START, ereignis());
+    try {
+      const einstieg = await this.ladeEinstieg(thema, kommune.wpName, signal);
+      if (einstieg) {
+        await this.zeigeEbene(pfadAb(einstieg), signal);
+      } else {
+        await this.zeigeContainer(kommune, thema, signal);
       }
-
-      // Dispatch load complete event
       dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_COMPLETE, {
-        layerName: `${kommune.wpName}-${categorySlug}`,
-        kommuneSlug: kommune.slug,
-        categorySlug,
-        featureCount: features.length,
-        timestamp: Date.now(),
+        ...ereignis(),
+        featureCount: this.source.getFeatures().length,
         success: true,
       });
     } catch (error) {
-      console.error("[WFS] Failed to load layer:", error);
-
-      // Dispatch error event
+      // Abbruch: Eine neuere Auswahl ist schon unterwegs.
+      if (signal.aborted) return;
+      console.error("[WFS] Auswahl nicht ladbar:", error);
+      this.signatur = "";
+      this.melde({ status: "fehler", pfad: null, hinweis: "Laden fehlgeschlagen. Bitte erneut auswählen." });
       dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_ERROR, {
-        layerName: `${kommune.wpName}-${categorySlug}`,
-        kommuneSlug: kommune.slug,
-        categorySlug,
+        ...ereignis(),
         error: error instanceof Error ? error.message : String(error),
-        timestamp: Date.now(),
       });
-    } finally {
-      this.isRequestPending = false;
     }
   }
 
-  /**
-   * Clear vector source (hide layer)
-   */
-  private clearLayer(): void {
-    this.vectorSource?.clear();
-    console.log("[WFS] Layer cleared");
-  }
-
-  /**
-   * Toggle WFS layer for kommune/kategorie combination
-   */
-  async toggleLayer(kommune: KommuneData, categorySlug: string): Promise<void> {
-    try {
-      const isSameSelection = this.isSameSelection(kommune, categorySlug);
-
-      if (isSameSelection && this.activeLayer) {
-        // Toggle OFF: Hide current layer
-        this.hideLayer();
-        // Button-States werden von Grid-Komponenten verwaltet
-      } else {
-        // Toggle ON: Show new layer (or switch to different)
-        await this.displayLayer(kommune, categorySlug);
-        // Button-States werden von Grid-Komponenten verwaltet
-      }
-    } catch (error) {
-      console.error("[WFS] Toggle failed:", error);
-    }
-  }
-
-  /**
-   * Enhanced displayLayer with state management
-   */
-  async displayLayer(
-    kommune: KommuneData,
-    categorySlug: string,
-  ): Promise<void> {
-    // Delegate to reactive state update handler
-    await this.updateLayerBasedOnState(kommune, categorySlug);
-  }
-
-  /**
-   * Enhanced hideLayer with state management
-   */
-  hideLayer(): void {
-    if (this.activeLayer) {
-      this.activeLayer.setVisible(false);
-    }
-    this.vectorSource?.clear();
-    this.currentState = { kommune: null, categorySlug: null };
-    this.lastLoadedSignature = "";
-    console.log("[WFS] Layer hidden and cleared");
-  }
-
-  /**
-   * Build WFS layer configuration from kommune and category
-   */
-  private buildLayerConfig(
-    kommune: KommuneData,
-    categorySlug: string,
-  ): WFSLayerConfig {
-    const containerType = this.getContainerType(categorySlug);
-    const osmAdminLevel = this.getOsmAdminLevel(kommune, containerType);
-
-    return {
-      wpName: kommune.wpName,
-      containerType,
-      osmAdminLevel,
-    };
-  }
-
-  /**
-   * Map category slug to container type
-   */
-  private getContainerType(categorySlug: string): string {
-    // Try to get from embedded client-side category data first
-    try {
-      const categoryDataElement = document.getElementById("category-data");
-      if (categoryDataElement) {
-        const categoryMapStr =
-          categoryDataElement.getAttribute("data-category-map");
-        if (categoryMapStr) {
-          const categoryMap = JSON.parse(categoryMapStr);
-          if (categoryMap[categorySlug]?.containerType) {
-            return categoryMap[categorySlug].containerType;
-          }
-        }
-      }
-    } catch (error) {
-      console.error("[WFS] Failed to load category data from HTML:", error);
-    }
-
-    // Fehler werfen statt Fallback, wenn containerType nicht gefunden
-    const errorMsg =
-      `[WFS] No containerType found for category '${categorySlug}'. ` +
-      `Make sure the category exists in src/content/kategorien/ ` +
-      `and has a 'containerType' field in its frontmatter.`;
-    console.error(errorMsg);
-    throw new Error(errorMsg);
-  }
-
-  /**
-   * Determine OSM admin level based on kommune and container type
-   */
-  private getOsmAdminLevel(
-    kommune: KommuneData,
-    containerType: string,
-  ): number {
-    // Regel in @p2d2/core (gemeinsam mit dem Masterportal-Add-on)
-    const level = getOsmAdminLevel(kommune.osmAdminLevels, containerType);
-
-    if (
-      containerType === "administrative" &&
-      !kommune.osmAdminLevels?.length
-    ) {
-      console.warn(
-        "[WFS] No OSM admin levels available for",
-        kommune.slug,
-        "using fallback",
-        level,
-      );
-    }
-
-    return level;
-  }
-
-  /**
-   * Create OpenLayers WFS VectorLayer
-   */
-  private async createWFSLayer(
-    config: WFSLayerConfig,
-  ): Promise<VectorLayer<VectorSource>> {
-    console.log("[WFS] WFS request with:", {
-      wpName: config.wpName,
-      containerType: config.containerType,
-      osmAdminLevel: config.osmAdminLevel,
-    });
-
-    // Create properly encoded CQL filter - use backend schema field names (wp_name, container_type, osm_admin_level)
-    const cqlFilter = `wp_name='${config.wpName}' AND container_type='${config.containerType}' AND osm_admin_level=${config.osmAdminLevel}`;
-
-    const wfsUrl = wfsAuthClient.buildWFSURL("geo-containers", {
-      CQL_FILTER: cqlFilter,
-    });
-
-    // Create vector layer
-    const layer = new VectorLayer({
-      source: new VectorSource({
-        url: wfsUrl,
-        format: new GeoJSON(),
-      }),
-      style: new Style({
-        stroke: new Stroke({
-          color: "#FF6900",
-          width: 2,
-        }),
-        fill: new Fill({
-          color: "rgba(255, 105, 0, 0.1)",
-        }),
-      }),
-      visible: true,
-    });
-
-    return layer;
-  }
-
-  /**
-   * Check if selection is same as current
-   */
-  private isSameSelection(kommune: KommuneData, categorySlug: string): boolean {
-    return (
-      this.currentState.kommune?.slug === kommune.slug &&
-      this.currentState.categorySlug === categorySlug
+  /** Kommune des Themas aus dem Layer `gebiete`; null, wenn es dort keine Gebiete hat. */
+  private async ladeEinstieg(
+    thema: string,
+    wpName: string,
+    signal: AbortSignal,
+  ): Promise<Gebiet | null> {
+    const response = await this.frage(
+      GEBIETE_LAYER,
+      { CQL_FILTER: einstiegCql(thema, wpName), propertyName: EINSTIEG_FELDER },
+      signal,
     );
+    if (layerFehlt(response.status)) return null;
+    const { features } = await this.lies(response, signal);
+    return features.length > 0 ? parseGebiet(features[0].properties) : null;
   }
 
-  /**
-   * Get current active layer (for debugging)
-   */
-  getActiveLayer(): VectorLayer<VectorSource> | null {
-    return this.activeLayer;
+  private async zeigeEbene(pfad: Navigationspfad, signal: AbortSignal): Promise<void> {
+    const { gebiet } = aktuelleStufe(pfad);
+    const daten = await this.lies(
+      await this.frage(
+        GEBIETE_LAYER,
+        { CQL_FILTER: ebeneCql(gebiet.thema, gebiet.gebietId) },
+        signal,
+      ),
+      signal,
+    );
+    const kinder = daten.features
+      .map((f) => parseGebiet(f.properties))
+      .filter((g) => g.gebietId !== gebiet.gebietId);
+
+    this.daten = daten;
+    this.zeichne(pfad);
+    this.zoomeAuf(gebiet);
+    this.melde({ status: "bereit", pfad, hinweis: ebenenHinweis(pfad, kinder) });
   }
 
-  /**
-   * Check if layer is currently displayed
-   */
-  hasActiveLayer(): boolean {
-    return this.activeLayer !== null;
+  /** Bisherige Anzeige: Container einer festen Ebene. */
+  private async zeigeContainer(
+    kommune: KommuneData,
+    thema: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const containerType = this.getContainerType(thema);
+    const level = getOsmAdminLevel(kommune.osmAdminLevels, containerType);
+    const wpName = kommune.wpName.replace(/'/g, "''");
+
+    this.daten = await this.lies(
+      await this.frage(
+        "geo-containers",
+        {
+          CQL_FILTER: `wp_name='${wpName}' AND container_type='${containerType}' AND osm_admin_level=${level}`,
+        },
+        signal,
+      ),
+      signal,
+    );
+    this.zeichne();
+    this.melde({
+      status: "bereit",
+      pfad: null,
+      hinweis: this.daten.features.length > 0 ? "" : "Für diese Auswahl gibt es noch keine Gebiete.",
+    });
   }
 
-  /**
-   * Get current state (for debugging)
-   */
-  getCurrentState() {
-    return {
-      ...this.currentState,
-      hasActiveLayer: this.hasActiveLayer(),
-      isVisible: this.activeLayer?.getVisible() || false,
-    };
+  private frage(
+    typeName: string,
+    params: Record<string, string>,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    return fetch(wfsAuthClient.resolveReadURL(wfsAuthClient.buildWFSURL(typeName, params)), {
+      signal,
+    });
+  }
+
+  private async lies(response: Response, signal: AbortSignal): Promise<FeatureCollection> {
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    signal.throwIfAborted();
+    if (!Array.isArray(json?.features)) throw new Error("Antwort ist keine FeatureCollection");
+    return json;
+  }
+
+  private neueAbfrage(): AbortSignal {
+    this.abfrage?.abort();
+    this.abfrage = new AbortController();
+    return this.abfrage.signal;
+  }
+
+  private kartenprojektion(): string {
+    return this.map.getView().getProjection().getCode();
+  }
+
+  /** Zeichnet `daten` in der aktuellen Kartenprojektion. */
+  private zeichne(pfad: Navigationspfad | null = this.ansicht.pfad): void {
+    this.projektion = this.kartenprojektion();
+    this.source.clear();
+    if (!this.daten) return;
+    const features = this.format.readFeatures(this.daten, {
+      featureProjection: this.projektion,
+    }) as Feature[];
+    if (pfad) {
+      for (const feature of features) {
+        const gebiet = parseGebiet(feature.getProperties());
+        feature.set(GEBIET, gebiet, true);
+        feature.setStyle(gebietStil(rolle(pfad, gebiet), kartenText(pfad, gebiet)));
+      }
+    }
+    this.source.addFeatures(features);
+  }
+
+  private zoomeAuf(gebiet: Gebiet): void {
+    const extent = this.source
+      .getFeatures()
+      .find((f) => gebietVon(f)?.gebietId === gebiet.gebietId)
+      ?.getGeometry()
+      ?.getExtent();
+    if (extent) {
+      const view = this.map.getView();
+      // Die Animation der Kommunenwahl liefe sonst daneben weiter.
+      view.cancelAnimations();
+      view.fit(extent, {
+        padding: rand(this.map.getSize()?.[0] ?? 0),
+        duration: 300,
+        maxZoom: 18,
+      });
+    }
+  }
+
+  private melde(ansicht: Kartenansicht): void {
+    this.ansicht = ansicht;
+    this.beobachter.forEach((melde) => melde(ansicht));
+  }
+
+  /** Containertyp einer Kategorie aus den eingebetteten Daten (index.astro). */
+  private getContainerType(thema: string): string {
+    const daten = document.getElementById("category-data")?.dataset.categoryMap;
+    const containerType = daten ? JSON.parse(daten)[thema]?.containerType : undefined;
+    if (!containerType) {
+      throw new Error(`Kategorie '${thema}' hat keinen containerType (src/content/kategorien)`);
+    }
+    return containerType;
   }
 }
 

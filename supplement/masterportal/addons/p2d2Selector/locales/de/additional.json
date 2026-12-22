@@ -4,6 +4,7 @@
             "name": "Public-Public Data-DNA",
             "kommunen": "Kommune",
             "kategorien": "Kategorie",
+            "gebiete": "Gebiete",
             "loading": "Auswahl wird geladen …",
             "failed": "Auswahl nicht ladbar ({{reason}}).",
             "retry": "Erneut laden",

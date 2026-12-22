@@ -66,9 +66,10 @@ export function createLayerControl ({fetch, readFeatures, debug = () => undefine
      * @param {Object} source Vektorquelle.
      * @param {string} url Request-URL.
      * @param {function(Object): void} onStatus Statusmeldung.
+     * @param {function(Array): Array} prepare Bereitet die Features vor dem Einfügen vor.
      * @returns {Function} Loader (extent, resolution, projection, success, failure).
      */
-    function createLoader (source, url, onStatus) {
+    function createLoader (source, url, onStatus, prepare) {
         return function loader (extent, resolution, projection, success, failure) {
             cancel();
             const mine = token,
@@ -123,7 +124,7 @@ export function createLayerControl ({fetch, readFeatures, debug = () => undefine
                     fail("Antwort ist keine FeatureCollection");
                     return;
                 }
-                const features = readFeatures(json, projection);
+                const features = prepare(readFeatures(json, projection));
 
                 source.addFeatures(features);
                 finish(true, features);
@@ -146,9 +147,10 @@ export function createLayerControl ({fetch, readFeatures, debug = () => undefine
          * @param {Object} source Vektorquelle des Auswahl-Layers.
          * @param {string|null} url Request-URL oder null.
          * @param {function(Object): void} onStatus Statusmeldung {status, count?, error?}.
+         * @param {function(Array): Array} [prepare] Bereitet die Features bei jedem Laden vor dem Einfügen vor.
          * @returns {void}
          */
-        load (source, url, onStatus) {
+        load (source, url, onStatus, prepare = features => features) {
             cancel();
             if (url === null) {
                 source.setLoader(emptyLoader);
@@ -156,7 +158,7 @@ export function createLayerControl ({fetch, readFeatures, debug = () => undefine
                 onStatus({status: "idle"});
                 return;
             }
-            source.setLoader(createLoader(source, url, onStatus));
+            source.setLoader(createLoader(source, url, onStatus, prepare));
             source.refresh();
             onStatus({status: "loading"});
         }

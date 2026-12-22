@@ -7,12 +7,12 @@
  */
 
 export const MAP_CONFIG = {
-  // Projection settings
-  PROJECTION: "EPSG:25832" as const,
+  // Kartenprojektion ohne Angabe der Kommune; sonst gilt deren `projection`
+  PROJECTION: "EPSG:3857" as const,
 
-  // Initial view settings
-  INITIAL_CENTER: [376000, 5648000] as [number, number], // Cologne area
-  INITIAL_ZOOM: 12,
+  // Platzhalter bis zum Zoom auf Kommune oder Feature, gültig in jeder Projektion
+  INITIAL_CENTER: [0, 0] as [number, number],
+  INITIAL_ZOOM: 2,
 
   // Layer z-index hierarchy
   Z_INDEX: {

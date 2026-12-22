@@ -19,6 +19,8 @@
 //
 // Turn 11 (QS-Skelett):
 //   - QS-2-/Snapshot-Platzhalter (nur Typen, keine Implementierung)
+//
+// Klassenbeschreibungen (klassen) und Kartennavigation über Gebiete (navigation)
 
 export * from "./content/schemas";
 export * from "./content/kommunen";
@@ -35,3 +37,4 @@ export * from "./workflow/utils";
 export * from "./workflow/db";
 export * from "./qs/types";
 export * from "./klassen";
+export * from "./navigation";

@@ -29,7 +29,8 @@
     "test-polygon-sync": "cross-env NODE_ENV=development tsx src/scripts/test-polygon-sync.ts",
     "klassen:sql": "npm run --silent build:core && tsx scripts/klassen-sql.mjs",
     "import": "npm run --silent build:core && tsx scripts/import.mjs",
-    "generate:masterportal-selection": "npm run build:core && tsx scripts/generate-masterportal-selection.mjs"
+    "generate:masterportal-selection": "npm run build:core && tsx scripts/generate-masterportal-selection.mjs",
+    "generate:masterportal-navigation": "node scripts/generate-masterportal-navigation.mjs"
   },
   "dependencies": {
     "@p2d2/core": "workspace:*",

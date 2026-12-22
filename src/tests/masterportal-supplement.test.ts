@@ -448,6 +448,7 @@ describe("addons/", () => {
         "p2d2FeatureEditor/js/editorDialog.js",
         "p2d2FeatureEditor/js/editorProjection.js",
         "p2d2FeatureEditor/js/editorUrl.js",
+        "p2d2FeatureEditor/js/gebietFlow.js",
       ]);
     });
 

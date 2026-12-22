@@ -88,6 +88,10 @@
       "types": "./dist/sitzungen/index.d.ts",
       "import": "./dist/sitzungen/index.js"
     },
+    "./navigation": {
+      "types": "./dist/navigation/index.d.ts",
+      "import": "./dist/navigation/index.js"
+    },
     "./qs/types": {
       "types": "./dist/qs/types.d.ts",
       "import": "./dist/qs/types.js"
