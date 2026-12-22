@@ -8,7 +8,9 @@ import {
   ebeneCql,
   ebenenHinweis,
   editorAdresse,
+  editorFenster,
   einstiegCql,
+  gebietAmZeiger,
   kartenText,
   klickfolge,
   layerFehlt,
@@ -225,26 +227,45 @@ describe("klickfolge", () => {
       gebiet: leer,
       schritte: [],
       direkt: null,
-      hinweis: "Hier gibt es nichts zu bearbeiten.",
+      text: "Hier gibt es nichts zu bearbeiten.",
     });
   });
 
   it("bietet im leeren Gebiet die Restfläche des angezeigten an", () => {
     const folge = klickfolge(pfadVor(start, mitRest, "grab"), leer);
-    expect(folge?.hinweis).toContain("Südfriedhof");
+    expect(folge?.text).toBe("Hier gibt es nichts zu bearbeiten. Möglich ist in Südfriedhof:");
     expect(folge?.schritte.map(schrittText)).toEqual(["Übrige Gräber bearbeiten (12)"]);
     expect(folge?.direkt).toBeNull();
   });
 
   it("reagiert auf der Fläche des angezeigten Gebiets nur bei eigenen Arbeitseinheiten", () => {
     expect(klickfolge(start, koeln)).toBeNull();
-    expect(klickfolge(pfadVor(start, mitRest, "grab"), mitRest)).toMatchObject({ direkt: null, hinweis: null });
+    expect(klickfolge(pfadVor(start, mitRest, "grab"), mitRest)).toMatchObject({
+      direkt: null,
+      text: "Was möchten Sie tun?",
+    });
   });
 });
 
-describe("editorAdresse", () => {
+describe("gebietAmZeiger", () => {
+  const pfad = pfadAb(koeln);
+  const flaeche = (gebietId: number, groesse: number) => ({ gebietId, groesse });
+
+  it("nimmt die kleinste Fläche, nicht die Beschriftung eines Nachbarn", () => {
+    expect(gebietAmZeiger(pfad, [flaeche(512, 100), flaeche(9, 10), flaeche(20, 4)], [533])).toBe(20);
+  });
+
+  it("nimmt die Beschriftung vor dem angezeigten Gebiet", () => {
+    expect(gebietAmZeiger(pfad, [flaeche(512, 100)], [512, 9])).toBe(9);
+    expect(gebietAmZeiger(pfad, [flaeche(512, 100)], [])).toBe(512);
+    expect(gebietAmZeiger(pfad, [], [])).toBeNull();
+  });
+});
+
+describe("Editor", () => {
   it("bildet /editor/<thema>/<featureType>/<einheit_id> und maskiert die Teile", () => {
     expect(editorAdresse("friedhoefe", { featureType: "grab", einheitId: 167 })).toBe("/editor/friedhoefe/grab/167");
+    expect(editorFenster({ featureType: "grab", einheitId: 167 })).toBe("editor-grab-167");
     expect(editorAdresse("a/b", { featureType: "c?d", einheitId: 1 })).toBe("/editor/a%2Fb/c%3Fd/1");
   });
 });

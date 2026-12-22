@@ -13,8 +13,8 @@ import type { FeatureLike } from "ol/Feature";
 import type { Extent } from "ol/extent";
 import { transformExtent } from "ol/proj";
 import {
-  aktuelleStufe,
   editorAdresse,
+  editorFenster,
   klickfolge,
   schrittText,
 } from "@p2d2/core/navigation";
@@ -90,10 +90,8 @@ export class FeaturePopupHandler {
 
   /** Gebiet oder Container am Zeiger. */
   private treffer(event: MapBrowserEvent): FeatureLike | null {
-    const { pfad } = this.manager.getAnsicht();
-    if (pfad) {
-      const { gebietId } = aktuelleStufe(pfad).gebiet;
-      return this.manager.gebietBei(event.coordinate, event.pixel, gebietId);
+    if (this.manager.getAnsicht().pfad) {
+      return this.manager.gebietBei(event.coordinate, event.pixel);
     }
     return (
       this.map
@@ -120,16 +118,13 @@ export class FeaturePopupHandler {
       void this.manager.weiter(gebiet, schritt.featureType);
       return;
     }
-    this.oeffneEditor(
-      editorAdresse(gebiet.thema, schritt),
-      `editor-${schritt.featureType}-${schritt.einheitId}`,
-    );
+    this.oeffneEditor(editorAdresse(gebiet.thema, schritt), editorFenster(schritt));
   }
 
-  private zeigeAuswahl({ gebiet, schritte, hinweis }: Klickfolge): void {
+  private zeigeAuswahl({ gebiet, schritte, text }: Klickfolge): void {
     this.zeigeDialog(
       gebiet.bezeichnung,
-      element("p", "popup-text", hinweis ?? "Was möchten Sie tun?"),
+      element("p", "popup-text", text),
       ...schritte.map((schritt) =>
         this.schrittKnopf(schrittText(schritt), () => this.fuehreAus(gebiet, schritt)),
       ),

@@ -72,8 +72,8 @@ export interface Klickfolge {
   schritte: Schritt[];
   /** Genau ein Schritt, der ohne Rückfrage ausgeführt wird. */
   direkt: Schritt | null;
-  /** Text, wenn es im Gebiet nichts zu bearbeiten gibt. */
-  hinweis: string | null;
+  /** Text des Dialogs über den Schritten. */
+  text: string;
 }
 
 /**
@@ -85,6 +85,8 @@ const MEHRZAHL: Readonly<Record<string, string>> = {
   grabflur: "Grabflure",
 };
 
+const FRAGE = "Was möchten Sie tun?";
+const LEER = "Hier gibt es nichts zu bearbeiten.";
 const ZAHL = new Intl.NumberFormat("de-DE");
 
 // --- Parsen und Prüfen -----------------------------------------------------
@@ -262,6 +264,11 @@ export function editorAdresse(
   return `/editor/${teile.map(encodeURIComponent).join("/")}`;
 }
 
+/** Name des Editorfensters: je Arbeitseinheit eines. */
+export function editorFenster(einheit: { featureType: string; einheitId: number }): string {
+  return `editor-${encodeURIComponent(einheit.featureType)}-${einheit.einheitId}`;
+}
+
 // --- Navigationspfad -------------------------------------------------------
 
 /** Pfad am Einstieg: die Kommune, alle Klassen zählen. */
@@ -331,7 +338,26 @@ export function ebenenHinweis(pfad: Navigationspfad, kinder: readonly Gebiet[]):
   if (kinder.some((g) => auswahlFuer(g, klasse).length > 0)) {
     return `${kinder[0].ebene} in der Karte wählen`;
   }
-  return schritteHier(pfad).length > 0 ? "" : "Hier gibt es nichts zu bearbeiten.";
+  return schritteHier(pfad).length > 0 ? "" : LEER;
+}
+
+/**
+ * `gebiet_id` unter dem Zeiger. Zuerst zählt die Fläche, bei Überlappung die
+ * kleinste: Beschriftungen ragen über Nachbargebiete und dürfen deren Klick
+ * nicht abfangen. Danach zählen Beschriftung und Rand, zuletzt das angezeigte
+ * Gebiet selbst.
+ */
+export function gebietAmZeiger(
+  pfad: Navigationspfad,
+  flaechen: readonly { gebietId: number; groesse: number }[],
+  beschriftungen: readonly number[],
+): number | null {
+  const angezeigt = aktuelleStufe(pfad).gebiet.gebietId;
+  const ids = [...flaechen]
+    .sort((a, b) => a.groesse - b.groesse)
+    .map((f) => f.gebietId)
+    .concat(beschriftungen);
+  return ids.find((id) => id !== angezeigt) ?? ids[0] ?? null;
 }
 
 /**
@@ -352,18 +378,17 @@ export function klickfolge(pfad: Navigationspfad, gebiet: Gebiet): Klickfolge | 
       gebiet,
       schritte: hier,
       direkt: hier.length === 1 && !geteilt ? hier[0] : null,
-      hinweis: null,
+      text: FRAGE,
     };
   }
   const schritte = auswahlFuer(gebiet, stufe.klasse);
   if (schritte.length > 0) {
-    return { gebiet, schritte, direkt: schritte.length === 1 ? schritte[0] : null, hinweis: null };
+    return { gebiet, schritte, direkt: schritte.length === 1 ? schritte[0] : null, text: FRAGE };
   }
-  const leer = "Hier gibt es nichts zu bearbeiten.";
   return {
     gebiet,
     schritte: hier,
     direkt: null,
-    hinweis: hier.length > 0 ? `${leer} Möglich ist in ${stufe.gebiet.bezeichnung}:` : leer,
+    text: hier.length > 0 ? `${LEER} Möglich ist in ${stufe.gebiet.bezeichnung}:` : LEER,
   };
 }

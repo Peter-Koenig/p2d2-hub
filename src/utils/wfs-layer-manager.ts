@@ -23,6 +23,7 @@ import {
   ebeneCql,
   ebenenHinweis,
   einstiegCql,
+  gebietAmZeiger,
   kartenText,
   layerFehlt,
   parseGebiet,
@@ -106,21 +107,22 @@ export class WFSLayerManager {
     return this.ansicht;
   }
 
-  /**
-   * Gebiet am Zeiger. Zuerst zählt die Fläche, bei Überlappung die kleinste:
-   * Beschriftungen ragen über Nachbargebiete und dürfen deren Klick nicht
-   * abfangen. Danach Beschriftung oder Rand, zuletzt das angezeigte Gebiet.
-   */
-  gebietBei(coordinate: Coordinate, pixel: Pixel, angezeigt: number): FeatureLike | null {
-    const flaeche = (f: Feature) => getArea(f.getGeometry()?.getExtent() ?? []);
-    const flaechen = this.source
-      .getFeaturesAtCoordinate(coordinate)
-      .sort((a, b) => flaeche(a) - flaeche(b));
-    const alle: FeatureLike[] = [
-      ...flaechen,
-      ...this.map.getFeaturesAtPixel(pixel, { hitTolerance: 4 }),
-    ].filter((f) => gebietVon(f) !== null);
-    return alle.find((f) => gebietVon(f)?.gebietId !== angezeigt) ?? alle[0] ?? null;
+  /** Feature des Gebiets am Zeiger; null ohne Gebiete oder Treffer. */
+  gebietBei(coordinate: Coordinate, pixel: Pixel): FeatureLike | null {
+    const { pfad } = this.ansicht;
+    if (!pfad) return null;
+    const flaechen = this.source.getFeaturesAtCoordinate(coordinate);
+    const beschriftet = this.map.getFeaturesAtPixel(pixel, { hitTolerance: 4 });
+    const id = gebietAmZeiger(
+      pfad,
+      flaechen.flatMap((f) => {
+        const gebietId = gebietVon(f)?.gebietId;
+        const extent = f.getGeometry()?.getExtent();
+        return gebietId && extent ? [{ gebietId, groesse: getArea(extent) }] : [];
+      }),
+      beschriftet.flatMap((f) => gebietVon(f)?.gebietId ?? []),
+    );
+    return [...flaechen, ...beschriftet].find((f) => gebietVon(f)?.gebietId === id) ?? null;
   }
 
   /** Zeigt die Kinder eines Gebiets; ab dort zählt nur noch `klasse`. */

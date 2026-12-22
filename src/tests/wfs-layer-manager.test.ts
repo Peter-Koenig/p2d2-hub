@@ -188,7 +188,7 @@ describe("WFSLayerManager", () => {
 
     const grad = 111319.49;
     const bei = (x: number, y: number) =>
-      gebietVon(manager.gebietBei([x * grad, y * grad], [0, 0], 1)!)?.gebietId;
+      gebietVon(manager.gebietBei([x * grad, y * grad], [0, 0])!)?.gebietId;
     // Beschriftung von Gebiet 3 ragt über alles
     beschriftung = source.getFeatures().filter((f) => gebietVon(f)?.gebietId === 3);
     expect(bei(3, 3)).toBe(2);
