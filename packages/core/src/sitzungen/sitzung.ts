@@ -19,7 +19,7 @@ import {
   type Spaltengrenze,
 } from "./entwurf";
 import { ApiFehler, beiBelegtWiederholen, belegt, fehlerAusDb } from "./fehler";
-import { istInhaber, type Aufrufer, type Inhaberschaft } from "./rechte";
+import { istInhaber, sha256Hex, type Aufrufer, type Inhaberschaft } from "./rechte";
 
 /** Verbindung und Schreibziel einer Stage. */
 export interface Kontext {
@@ -158,6 +158,13 @@ export async function oeffneSitzung(k: Kontext, p: OeffnenParameter, aufrufer: A
         p.inhaberHash,
         p.basisVersion,
       ]);
+      if (p.modus === "offen" && aufrufer.person) {
+        // Nur zum Wiedererkennen in der QS-1, siehe Migration 012
+        await tx.unsafe(`UPDATE ${tab(k, "wf_sessions")} SET person_hash = $2 WHERE id = $1`, [
+          r.id,
+          await sha256Hex(`${aufrufer.person.akteur}|${p.inhaberHash}`),
+        ]);
+      }
       return Number(r.id);
     });
     return await ladeSitzung(k, id);
@@ -226,6 +233,10 @@ export interface StandFeature {
 /** Öffentliche Attribute; interne verlassen die Datenbank nicht. */
 const oeffentlich = (s: Sitzung) => s.klasse.attribute.filter((a) => a.klasse !== "intern");
 
+/** Zum Vergleichen: Leerer Text und Rand überstehen WFS-T nicht und zählen nicht als Änderung. */
+export const normSql = (a: AttributBeschreibung, ausdruck: string) =>
+  a.typ === "text" || a.typ === "auswahl" ? `nullif(btrim(${ausdruck}, E' \\t\\r\\n'), '')` : ausdruck;
+
 /**
  * Abfrage über alle Mitglieder: Entwurf, sonst Basisversion, sonst Import.
  * Parameter $1 ist die Sitzung. Im offenen Modus gilt für gesperrte Attribute
@@ -244,12 +255,9 @@ export function standSql(k: Kontext, s: Sitzung): string {
   const gesperrt = (a: AttributBeschreibung) => (offen ? `coalesce('${a.name}' = ANY (sv.attribute), false)` : "false");
   const wert = (a: AttributBeschreibung) =>
     frei.has(a.name) ? `CASE WHEN d.feature_id IS NULL OR ${gesperrt(a)} THEN b.${a.name} ELSE d.${a.name} END` : `b.${a.name}`;
-  // Leerer Text und Rand überstehen WFS-T nicht und zählen nicht als Änderung
-  const norm = (a: AttributBeschreibung, t: "b" | "d") =>
-    a.typ === "text" || a.typ === "auswahl" ? `nullif(btrim(${t}.${a.name}, E' \\t\\r\\n'), '')` : `${t}.${a.name}`;
   const anders = attribute
     .filter((a) => frei.has(a.name))
-    .map((a) => ` OR (NOT ${gesperrt(a)} AND ${norm(a, "d")} IS DISTINCT FROM ${norm(a, "b")})`);
+    .map((a) => ` OR (NOT ${gesperrt(a)} AND ${normSql(a, `d.${a.name}`)} IS DISTINCT FROM ${normSql(a, `b.${a.name}`)})`);
   return `
     SELECT b.id, CASE WHEN d.feature_id IS NULL THEN b.geom ELSE d.geom END AS geom,
            ${attribute.map((a) => `(${wert(a)})${a.typ === "datum" ? "::text" : ""} AS ${a.name}`).join(", ")},

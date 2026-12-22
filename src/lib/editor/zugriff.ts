@@ -40,7 +40,7 @@ export async function setzeToken({ cookies }: APIContext): Promise<string> {
     httpOnly: true,
     secure: import.meta.env.PROD,
     sameSite: "strict",
-    path: "/api",
+    path: "/",
     maxAge: COOKIE_TAGE * 24 * 60 * 60,
   });
   return sha256Hex(token);

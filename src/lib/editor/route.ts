@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Gemeinsame Hülle der Sitzungs-Routen: Kontext, JSON, Fehlerantworten
 import type { APIContext, APIRoute } from "astro";
-import { ApiFehler, WARTEZEIT_S, fehlerAusDb, ladeSitzung, pruefeInhaber, type Kontext, type Sitzung } from "@p2d2/core/sitzungen";
+import { ApiFehler, WARTEZEIT_S, fehlerAusDb, ladeSitzung, pruefeInhaber, type Aufrufer, type Kontext, type Sitzung } from "@p2d2/core/sitzungen";
 import { leseAufrufer } from "./zugriff";
 import { leseKontext } from "./umgebung";
 
@@ -55,6 +55,15 @@ export function sitzungsRoute(recht: string, vorgang: (ctx: APIContext, k: Konte
     const s = await ladeSitzung(k, id);
     pruefeInhaber(s, await leseAufrufer(ctx, recht));
     return vorgang(ctx, k, s);
+  });
+}
+
+/** Route der ersten Prüfung auf einer Arbeitseinheit. */
+export function qsRoute(vorgang: (ctx: APIContext, k: Kontext, aufrufer: Aufrufer, klasse: string, einheitId: number) => Promise<Response>): APIRoute {
+  return route(async (ctx, k) => {
+    const einheitId = Number(/^\d{1,9}$/.test(ctx.params.einheit ?? "") ? ctx.params.einheit : NaN);
+    if (!einheitId) throw new ApiFehler(404, "EINHEIT_UNBEKANNT", "Diese Arbeitseinheit gibt es nicht.");
+    return vorgang(ctx, k, await leseAufrufer(ctx, "decideQs1"), ctx.params.klasse ?? "", einheitId);
   });
 }
 

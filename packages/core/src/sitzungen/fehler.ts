@@ -41,6 +41,7 @@ const WF_CODES: Record<string, Abbildung> = {
   WF012: [422, "MODUS_ODER_BASIS", "Modus oder Basisversion ist nicht zulässig."],
   WF013: [422, "CHANGESET_FEHLT", "Die Changeset-Nummer fehlt."],
   WF014: [409, "ENTWUERFE_VORHANDEN", "Die Sitzung hat ungesicherte Entwürfe."],
+  WF017: [403, "EIGENER_BEITRAG", "Eigene Beiträge muss eine andere Person prüfen."],
 };
 
 /** SQLSTATE: Sperre nicht erhalten, Verklemmung, Serialisierung, Zeitgrenze. */
