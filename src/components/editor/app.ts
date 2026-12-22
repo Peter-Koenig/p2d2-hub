@@ -443,7 +443,7 @@ export class EditorApp {
         ? `${this.#auswahl.length} Objekte ausgewählt`
         : "Objekt in der Karte antippen. Mit der Umschalttaste lassen sich mehrere wählen.";
     if (this.#formular) {
-      const hinweise = eines ? this.#maengel(eines.id).map((m) => `Mangel aus der Prüfung: ${m.beschreibung}`) : [];
+      const hinweise = eines ? this.#maengel(eines.id).map((m) => `${m.punkt ? "Mangel" : "Einwand"} aus der Prüfung: ${m.beschreibung}`) : [];
       const abgelehnt = eines && this.#status?.abgelehnt.get(eines.id);
       if (abgelehnt) hinweise.push(`Nicht gesichert – ${this.#feldname(abgelehnt)}`);
       if (eines && this.karte.istZuKlein(eines.id)) hinweise.push("Geometrie prüfen: Die Fläche ist ungewöhnlich klein.");

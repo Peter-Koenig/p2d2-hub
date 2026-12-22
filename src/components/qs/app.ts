@@ -61,7 +61,7 @@ export class PruefApp {
     this.#entscheiden = a.darfEntscheiden && !a.eigene;
     if (this.#entscheiden && a.zustand !== "gesperrt") this.#maengel = a.maengel.map((m) => ({ ...m }));
 
-    const titel = `${this.#d.klasse.label}: ${a.bezeichnung}, ${kommune?.titel ?? a.kommune}`;
+    const titel = `${this.#d.klasse.label}: ${[...new Set([a.bezeichnung, kommune?.titel ?? a.kommune])].join(", ")}`;
     hole("qs-titel").textContent = titel;
     document.title = `${titel} prüfen | p2d2`;
     hole("qs-laden").remove();
@@ -99,7 +99,7 @@ export class PruefApp {
   #zeichneAngaben(): void {
     const a = this.#a;
     const absatz = (text: string, klasse = "") => element("p", klasse ? { class: klasse } : {}, text);
-    const eingereicht = new Date(a.eingereicht).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+    const eingereicht = new Date(a.eingereicht).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
     const angaben: HTMLElement[] = [
       absatz(`${a.geaendert.length} von ${a.anzahl} Objekten geändert`),
       absatz(`Version ${a.versionNr} vom ${eingereicht}, verglichen mit ${versionName(a.vergleichVersionNr)}`, "ed-klein"),
@@ -195,8 +195,9 @@ export class PruefApp {
   }
   #wert(attribut: string, wert: Wert): string {
     if (wert === null) return "–";
+    if (typeof wert === "number") return wert.toLocaleString("de-DE", { useGrouping: false, maximumFractionDigits: 20 });
     const datum = this.#d.klasse.attribute.find((a) => a.name === attribut)?.typ === "datum";
-    return datum ? String(wert).split("-").reverse().join(".") : String(wert);
+    return datum ? wert.split("-").reverse().join(".") : wert;
   }
   #name(id: string | null): string {
     if (id === null) return "Ganze Arbeitseinheit";
@@ -263,7 +264,7 @@ export class PruefApp {
   }
 
   #neuerMangel(feature: string | null): void {
-    const m: QsMangel = { feature, punkt: feature === null ? "vollstaendig" : "attribute", beschreibung: "" };
+    const m: QsMangel = { feature, punkt: "" as Pruefpunkt, beschreibung: "" };
     this.#maengel.push(m);
     this.#begonnen = true;
     this.#fuegeMangelEin(m).querySelector("select")!.focus();
@@ -273,9 +274,10 @@ export class PruefApp {
   #fuegeMangelEin(m: QsMangel): HTMLElement {
     const name = this.#name(m.feature);
     const zeile = element("li", { class: "qs-mangel" });
-    const punkt = element("select", { "aria-label": `Prüfpunkt zu ${name}` });
+    const punkt = element("select", { required: "", "aria-label": `Prüfpunkt zu ${name}` });
+    punkt.append(element("option", { value: "" }, "Bitte wählen"));
     for (const p of this.#a.pruefpunkte) punkt.append(element("option", { value: p }, PRUEFPUNKT_TEXT[p].kurz));
-    punkt.value = m.punkt;
+    punkt.value = m.punkt ?? "";
     punkt.addEventListener("change", () => (m.punkt = punkt.value as Pruefpunkt));
     const text = element("textarea", { rows: "2", maxlength: "500", required: "", placeholder: "Was ist zu verbessern?", "aria-label": `Beschreibung zu ${name}` });
     text.value = m.beschreibung;

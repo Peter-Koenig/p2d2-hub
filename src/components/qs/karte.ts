@@ -76,7 +76,7 @@ export class PruefKarte {
           style: (f) => stil(FARBE.normal, { blass: true, text: f.get("anzahl") > 1 ? `Stapel: ${f.get("anzahl")}` : null }),
         }),
         new VectorLayer({ source: this.#alt, zIndex, style: (f) => stil(ALT, { gestrichelt: true, gewaehlt: f.getId() === this.#auswahl }) }),
-        new VectorLayer({ source: this.#weg, zIndex, style: new Style({ stroke: new Stroke({ color: ALT, width: 2, lineDash: [2, 6] }) }) }),
+        new VectorLayer({ source: this.#weg, zIndex, style: stil(ALT, { gestrichelt: true }) }),
         neu,
       ],
       interactions: standardInteraktionen({ altShiftDragRotate: false, pinchRotate: false }),
@@ -119,9 +119,9 @@ export class PruefKarte {
   }
 }
 
-function stil(farbe: string, o: { gewaehlt?: boolean; blass?: boolean; gestrichelt?: boolean; text?: string | null }): Style {
-  const deckend = o.blass ? `${farbe}73` : farbe;
-  return new Style({
+function stil(farbe: string, o: { gewaehlt?: boolean; blass?: boolean; gestrichelt?: boolean; text?: string | null }): Style[] {
+  const deckend = o.blass ? `${farbe}a6` : farbe;
+  const stil = new Style({
     stroke: new Stroke({ color: deckend, width: o.gewaehlt ? 3 : o.blass ? 1 : 2, ...(o.gestrichelt ? { lineDash: [6, 4] } : {}) }),
     fill: new Fill({ color: `${farbe}${o.blass ? "14" : "2e"}` }),
     image: new Circle({ radius: o.gewaehlt ? 8 : o.blass ? 4 : 6, fill: new Fill({ color: deckend }), stroke: new Stroke({ color: "#fff", width: o.blass ? 1 : 2 }) }),
@@ -135,4 +135,6 @@ function stil(farbe: string, o: { gewaehlt?: boolean; blass?: boolean; gestriche
     }),
     zIndex: o.gewaehlt ? 1 : 0,
   });
+  // Heller Saum: Sonst verschwinden dünne und gestrichelte Linien im dunklen Luftbild
+  return o.blass || o.gestrichelt ? [new Style({ stroke: new Stroke({ color: "#ffffff99", width: 4 }) }), stil] : [stil];
 }

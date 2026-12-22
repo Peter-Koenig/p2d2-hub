@@ -139,13 +139,12 @@ const WERKZEUGE = [
         <form id="ed-start-form">
           <h2 id="ed-start-titel">{einheit.bezeichnung} bearbeiten</h2>
           <p>{einheit.anzahl} Objekte, Zustand: {ZUSTAND_TEXT[einheit.zustand] ?? einheit.zustand}</p>
-          {pruefbar && <p><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
           {einheit.maengel.length > 0 && (
             <div class="ed-hinweis">
               <p>{einheit.maengel.length === 1 ? "Die Prüfung hat 1 Mangel gefunden:" : `Die Prüfung hat ${einheit.maengel.length} Mängel gefunden:`}</p>
               <ul class="ed-maengel">
                 {einheit.maengel.map((m) => (
-                  <li>{m.feature === null ? "Ganze Arbeitseinheit" : "Einzelnes Objekt"}, {PRUEFPUNKT_TEXT[m.punkt].kurz}: {m.beschreibung}</li>
+                  <li>{m.feature === null ? "Ganze Arbeitseinheit" : "Einzelnes Objekt"}, {m.punkt ? PRUEFPUNKT_TEXT[m.punkt].kurz : "Einwand"}: {m.beschreibung}</li>
                 ))}
               </ul>
               {einheit.maengel.some((m) => m.feature !== null) && <p class="ed-klein">Betroffene Objekte sind in der Objektliste gekennzeichnet.</p>}
@@ -171,6 +170,7 @@ const WERKZEUGE = [
               <option value="0">{einheit.versionen.length ? "Ursprünglicher Import" : "Import (noch keine Version)"}</option>
             </select>
           </label>
+          {pruefbar && <p class="ed-klein"><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
           {!geschuetzt && einheit.klasse.modi.includes("geschuetzt") && (
             <p class="ed-klein">
               Sie arbeiten für die Verwaltung? <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>Anmelden</a>
