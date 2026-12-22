@@ -76,6 +76,7 @@ dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34
 .ed-arbeitsbereich button { cursor: pointer; }
 .ed-arbeitsbereich button:disabled, .ed-dialog fieldset:disabled { opacity: 0.45; cursor: default; }
 .ed-arbeitsbereich :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+.ed-maengel { max-height: 12rem; margin: 0.25rem 0; padding-left: 1.25rem; overflow-y: auto; list-style: disc; overflow-wrap: anywhere; }
 
 @media (max-width: 48rem) {
   .ed-arbeitsbereich { grid-template: "leiste" auto "karte" minmax(0, 1fr) "seite" minmax(0, 13rem) "fuss" auto / minmax(0, 1fr); }
@@ -88,4 +89,38 @@ dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34
   .ed-fuss { gap: 0.375rem 0.75rem; padding: 0.375rem 0.75rem; }
   .ed-fuss .ed-klein { display: none; }
   .ed-fuss button { padding: 0.375rem 0.625rem; }
+}
+
+/* Prüfansicht */
+.qs-bereich { grid-template: "karte seite" minmax(0, 1fr) "fuss fuss" auto / minmax(0, 1fr) 24rem; }
+.qs-bereich :is(.ed-seite, form) > * + * { margin-top: 1.25rem; }
+.qs-bereich legend { font-weight: 600; }
+.qs-kommentar { margin-top: 0.5rem; padding-left: 0.75rem; border-left: 3px solid #cbd5e1; font-size: 0.875rem; overflow-wrap: anywhere; white-space: pre-line; }
+.qs-liste { max-height: 24rem; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 0.375rem; font-size: 0.875rem; }
+.qs-liste li + li { border-top: 1px solid #e2e8f0; }
+.qs-liste li > button { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-items: baseline; width: 100%; padding: 0.375rem 0.5rem; text-align: left; overflow-wrap: anywhere; }
+.qs-liste li > button:hover { background: #f1f5f9; }
+.qs-liste li > button[aria-expanded="true"] { background: #dcfce7; font-weight: 600; }
+.qs-marke { margin-left: auto; padding: 0 0.375rem; border-radius: 0.25rem; background: #fef2f2; color: #b91c1c; font-size: 0.8125rem; }
+.qs-einzelheiten { padding: 0.25rem 0.5rem 0.625rem; }
+.qs-einzelheiten table { width: 100%; margin: 0.375rem 0; table-layout: fixed; }
+.qs-einzelheiten :is(th, td) { padding: 0.125rem 0.5rem 0.125rem 0; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+.qs-einzelheiten th { color: #475569; }
+.qs-einzelheiten td:last-child { font-weight: 600; }
+.qs-mangel { margin: 0.5rem 0; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 0.375rem; }
+.qs-mangel > div:first-child { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; }
+.qs-mangel .ed-feld { display: grid; gap: 0.375rem; margin-top: 0.375rem; }
+.qs-legende li { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+.qs-legende li::before { content: ""; width: 1.25rem; height: 0.75rem; border: 2px solid #c2410c; background: #c2410c2e; }
+.qs-legende [data-art="alt"]::before { border: 2px dashed #475569; background: #4755692e; }
+.qs-legende [data-art="umgebung"]::before { border: 1px solid #1d4ed873; background: #1d4ed814; }
+.qs-legende [data-art="grenze"]::before { height: 0; border-width: 2px 0 0; border-style: dashed; border-color: #334155; }
+.qs-stand { flex: 1; min-width: 12rem; }
+.qs-meldung { color: #b91c1c; font-weight: 600; }
+.qs-meldung:empty { display: none; }
+.ed-fuss .ed-gefahr { border-color: #b91c1c; color: #b91c1c; }
+
+@media (max-width: 48rem) {
+  .qs-bereich { grid-template: "karte" minmax(0, 2fr) "seite" minmax(0, 3fr) "fuss" auto / minmax(0, 1fr); }
+  .qs-stand { flex-basis: 100%; }
 }

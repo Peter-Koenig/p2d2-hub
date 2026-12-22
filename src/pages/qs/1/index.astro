@@ -1,0 +1,98 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Arbeitsliste der ersten Prüfung (QS-1), älteste Einreichung zuerst
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import { KLASSEN } from "@p2d2/core/klassen";
+import { ladeAufgaben, type QsAufgabe } from "@p2d2/core/qs";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { hasPermission } from "../../../config/roles";
+import { getUserSession } from "../../../lib/auth/session";
+import { protokolliere } from "../../../lib/editor/route";
+import { leseKontext } from "../../../lib/editor/umgebung";
+import { leseAufrufer } from "../../../lib/editor/zugriff";
+import { getAllKommunen } from "../../../utils/kommune-utils";
+
+if (!hasPermission(getUserSession(Astro.locals).roles, "decideQs1")) return Astro.redirect("/");
+
+const kommunen = await getAllKommunen();
+const { searchParams } = Astro.url;
+const kommune = kommunen.find((k) => k.wpName === searchParams.get("kommune")?.normalize("NFC"))?.wpName;
+const klasse = KLASSEN.find((k) => k.featureType === searchParams.get("klasse"))?.featureType;
+
+let aufgaben: QsAufgabe[] = [];
+let stoerung = "";
+try {
+  aufgaben = await ladeAufgaben(leseKontext(), await leseAufrufer(Astro, "decideQs1"), { kommune, klasse });
+} catch (e) {
+  if (!(e instanceof ApiFehler)) throw e;
+  protokolliere("Arbeitsliste QS-1", e);
+  stoerung = e.message;
+  Astro.response.status = e.status;
+}
+
+const ort = (wpName: string) => kommunen.find((k) => k.wpName === wpName.normalize("NFC"))?.title ?? wpName;
+const datum = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
+const zeitspanne = new Intl.RelativeTimeFormat("de");
+function alter(iso: string): string {
+  const stunden = Math.floor((Date.now() - Date.parse(iso)) / 3_600_000);
+  if (stunden < 1) return "vor weniger als 1 Stunde";
+  return stunden < 48 ? zeitspanne.format(-stunden, "hour") : zeitspanne.format(-Math.floor(stunden / 24), "day");
+}
+const kennzeichen = (a: QsAufgabe) =>
+  [
+    { da: a.nachpruefung, text: "Nachprüfung", art: "bg-blue-50 text-blue-800" },
+    { da: a.eigene, text: "eigener Beitrag", art: "bg-gray-100 text-gray-800" },
+    { da: a.vorbelastet, text: "frühere Beiträge als Vandalismus verworfen", art: "bg-red-50 text-red-800" },
+    { da: a.meldungen > 0, text: a.meldungen === 1 ? "1 Meldung" : `${a.meldungen} Meldungen`, art: "bg-amber-50 text-amber-900" },
+  ].filter((x) => x.da);
+---
+
+<BaseLayout title="Prüfung | p2d2">
+  <section class="w-full max-w-5xl mx-auto px-6 py-10">
+    <h1 class="font-poppins font-bold text-3xl text-gray-900 mb-2">Erste Prüfung</h1>
+    <p class="text-gray-700 mb-6">Eingereichte Arbeitseinheiten, die am längsten wartenden zuerst</p>
+    {stoerung && <p role="alert" class="mb-6 p-3 rounded-md bg-red-50 text-red-800">{stoerung}</p>}
+
+    <form class="flex flex-wrap items-end gap-4 mb-6">
+      <label class="text-sm text-gray-700">
+        <span class="block">Kommune</span>
+        <select name="kommune" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+          <option value="">alle</option>
+          {kommunen.map((k) => <option value={k.wpName} selected={k.wpName === kommune}>{k.title}</option>)}
+        </select>
+      </label>
+      <label class="text-sm text-gray-700">
+        <span class="block">Klasse</span>
+        <select name="klasse" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+          <option value="">alle</option>
+          {KLASSEN.map((k) => <option value={k.featureType} selected={k.featureType === klasse}>{k.labelMehrzahl}</option>)}
+        </select>
+      </label>
+      <button class="px-4 py-2 rounded-md text-white bg-green-700 hover:bg-green-800">Anzeigen</button>
+    </form>
+
+    {!stoerung && aufgaben.length === 0 && <p class="text-gray-700">Hier wartet gerade nichts auf die Prüfung.</p>}
+    {aufgaben.length > 0 && (
+      <table class="w-full bg-white rounded-xl border border-gray-200 text-left max-sm:block">
+        <thead class="text-sm text-gray-700 border-b border-gray-300 max-sm:sr-only">
+          <tr><th class="p-3">Einheit</th><th class="p-3">Eingereicht</th><th class="p-3">Geändert</th><th class="p-3">Zustand</th></tr>
+        </thead>
+        <tbody class="max-sm:block">
+          {aufgaben.map((a) => (
+            <tr class="border-b border-gray-100 align-top max-sm:block max-sm:p-3">
+              <td class="p-3 max-sm:block max-sm:p-0">
+                <a class="text-blue-700 underline" href={`/qs/1/${a.featureType}/${a.einheitId}`}>{a.bezeichnung}</a>
+                <span class="block text-sm text-gray-700">{a.klasse}, {ort(a.kommune)}</span>
+                {kennzeichen(a).map((x) => <span class:list={["inline-block mt-1 mr-1 px-2 py-0.5 rounded text-sm", x.art]}>{x.text}</span>)}
+              </td>
+              <td class="p-3 max-sm:block max-sm:p-0"><time datetime={a.eingereicht} title={datum(a.eingereicht)}>{alter(a.eingereicht)}</time></td>
+              <td class="p-3 max-sm:block max-sm:p-0">{a.geaendert} von {a.anzahl}<span class="sm:hidden"> geändert</span></td>
+              <td class:list={["p-3 max-sm:block max-sm:p-0", a.zustand === "gesperrt" && "font-semibold text-red-800"]}>{a.zustand === "gesperrt" ? "gesperrt" : "wartet"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</BaseLayout>

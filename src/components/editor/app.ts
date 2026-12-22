@@ -4,6 +4,7 @@
 import type { Geometry } from "geojson";
 import { solveChallenge } from "altcha-lib";
 import type { FeatureKlasse, Modus } from "@p2d2/core/klassen";
+import type { QsMangel } from "@p2d2/core/qs";
 import {
   Arbeitsstand,
   Sicherung,
@@ -16,7 +17,8 @@ import {
   type Stand,
 } from "@p2d2/core/editor";
 import { registerUtm } from "@/utils/crs";
-import { element, Formular } from "./formular";
+import { element, frage, hole } from "./dom";
+import { Formular } from "./formular";
 import { oeffneJournal } from "./idb-journal";
 import { EditorKarte, type Werkzeug } from "./karte";
 
@@ -26,22 +28,15 @@ export interface EditorDaten {
   projektion: string;
   grenze: Geometry | null;
   ausdehnung: [number, number, number, number];
+  /** Offene Mängel der letzten Prüfung */
+  maengel: QsMangel[];
 }
 
 /** Mehr Einträge zeigt die Objektliste nicht; dafür gibt es die Suche. */
 const MAX_LISTE = 200;
 const vergleiche = new Intl.Collator("de", { numeric: true }).compare;
 
-const hole = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const uhrzeit = (d: Date) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-
-/** Dialog zeigen und auf den gewählten Knopf (`value`) warten; Esc ergibt "". */
-function frage(id: string): Promise<string> {
-  const dialog = hole<HTMLDialogElement>(id);
-  dialog.returnValue = "";
-  if (!dialog.open) dialog.showModal();
-  return new Promise((ok) => dialog.addEventListener("close", () => ok(dialog.returnValue), { once: true }));
-}
 
 export class EditorApp {
   readonly #client = new SitzungsClient();
@@ -408,6 +403,10 @@ export class EditorApp {
     return `${this.#d.klasse.label} ${this.#titel(id) || "ohne Nummer"}`;
   }
 
+  #maengel(id: string): QsMangel[] {
+    return this.#d.maengel.filter((m) => m.feature === id);
+  }
+
   #zeichneListe(): void {
     if (!this.#stand || !hole<HTMLDetailsElement>("ed-objekte").open) return;
     const suche = hole<HTMLInputElement>("ed-suche").value.trim().toLocaleLowerCase("de");
@@ -416,7 +415,7 @@ export class EditorApp {
       .sort((a, b) => vergleiche(this.#titel(a.id), this.#titel(b.id)));
     hole("ed-liste").replaceChildren(
       ...treffer.slice(0, MAX_LISTE).map((f) => {
-        const zusatz = [this.karte.imStapel(f.id) > 1 ? "im Stapel" : "", f.seq !== null ? "geändert" : ""].filter(Boolean).join(", ");
+        const zusatz = [this.karte.imStapel(f.id) > 1 ? "im Stapel" : "", f.seq !== null ? "geändert" : "", this.#maengel(f.id).length > 0 ? "Mangel" : ""].filter(Boolean).join(", ");
         const knopf = element("button", { type: "button", "aria-pressed": String(this.#auswahl.includes(f.id)) }, `${this.#titel(f.id) || "ohne Nummer"}${zusatz ? ` (${zusatz})` : ""}`);
         knopf.addEventListener("click", () => this.karte.waehle([f.id], this.karte.imStapel(f.id) === 1));
         const zeile = element("li");
@@ -444,7 +443,7 @@ export class EditorApp {
         ? `${this.#auswahl.length} Objekte ausgewählt`
         : "Objekt in der Karte antippen. Mit der Umschalttaste lassen sich mehrere wählen.";
     if (this.#formular) {
-      const hinweise: string[] = [];
+      const hinweise = eines ? this.#maengel(eines.id).map((m) => `${m.punkt ? "Mangel" : "Einwand"} aus der Prüfung: ${m.beschreibung}`) : [];
       const abgelehnt = eines && this.#status?.abgelehnt.get(eines.id);
       if (abgelehnt) hinweise.push(`Nicht gesichert – ${this.#feldname(abgelehnt)}`);
       if (eines && this.karte.istZuKlein(eines.id)) hinweise.push("Geometrie prüfen: Die Fläche ist ungewöhnlich klein.");

@@ -3,6 +3,7 @@
 // p2d2: Attributformular aus der Klassenbeschreibung
 import type { AttributBeschreibung, FeatureKlasse, Modus } from "@p2d2/core/klassen";
 import type { Attributwert, EditorFeature } from "@p2d2/core/editor";
+import { element } from "./dom";
 
 export interface FormularOptionen {
   ziel: HTMLElement;
@@ -70,11 +71,4 @@ export class Formular {
     label.append(feld);
     return label;
   }
-}
-
-export function element<K extends keyof HTMLElementTagNameMap>(name: K, attribute: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(name);
-  for (const [n, w] of Object.entries(attribute)) e.setAttribute(n, w);
-  if (text !== undefined) e.textContent = text;
-  return e;
 }
