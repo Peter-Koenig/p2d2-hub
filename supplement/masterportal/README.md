@@ -136,12 +136,14 @@ ersetzt:
 
 ### p2d2FeatureEditor (Typ `javascript`)
 
-Ein Klick auf ein Feature eines konfigurierten Layers verhält sich wie in der
-Standalone-Karte (`src/utils/feature-popup-handler.ts`):
+Zeigt p2d2Selector Gebiete, führt ein Klick wie in der Standalone-Karte zur
+nächsten Ebene oder in den Editor (`js/gebietFlow.js`). Für Themen ohne Gebiete
+gilt:
 
 1. Prüfung per WFS (über den Stage-Proxy, `count=1`), ob Kind-Features
    existieren (z. B. Grabflure eines Friedhofs).
-2. Mit Treffern öffnet sich der Astro-Feature-Editor in einem eigenen Fenster
+2. Mit Treffern öffnet sich die frühere Editor-Adresse in einem eigenen Fenster;
+   sie leitet zur Arbeitseinheit dieses Namens weiter, sonst zur Hauptkarte
    (`/feature-editor/<name>?wp_name=…&container_type=…&name=…&extent=…&projection=…&osm_admin_level=…`).
 3. Ohne Treffer, bei Fehler, bei Zeitüberschreitung oder blockiertem Fenster
    erscheint ein modaler Info-Dialog. Bei Zeitüberschreitung und blockiertem
@@ -202,10 +204,9 @@ Standardwerte.
 
 ### Herkunft der Regeln
 
-Admin-Level der Hauptkarte (`getOsmAdminLevel` in `src/utils/wfs-layer-manager.ts`)
-und Kind-Regel (`loadGrabflurData` in `src/utils/feature-popup-handler.ts`)
-liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
-ändert sich eine Regel dort, muss die Konfiguration nachgezogen werden.
+Der Admin-Level der Hauptkarte (`getOsmAdminLevel` in
+`src/utils/wfs-layer-manager.ts`) liegt im Standalone-Code. Die Konfiguration
+bildet ihn für die Stage nach; ändert er sich dort, muss sie nachgezogen werden.
 
 ### Bekannte Einschränkungen
 
@@ -243,7 +244,7 @@ liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
 ### Tests
 
 - `src/tests/masterportal-editor-contract.test.ts`: Vertrag mit Zielseite,
-  `EditorState.ts`, `crs.ts`, `services-p2d2.json` und dem CQL des Standalone.
+  `crs.ts` und `services-p2d2.json`.
 - `src/tests/masterportal-editor-flow.test.ts`: Ablauf, `validateConfig`, Zoom.
 - `src/tests/masterportal-selector-gebiete.test.ts`: Klick auf Gebiete, Dialoge.
 - `src/tests/masterportal-supplement.test.ts`: Registrierung, keine

@@ -4,7 +4,7 @@
 //
 // Stage-spezifische WFS-T-Credentials werden aus der aufgerufenen URL
 // abgeleitet (resolveStageFromUrl()) und per process.env dynamisch
-// geladen – identisch zum Vorgehen in POST /api/workflow/session.
+// geladen.
 import { syncKommunePolygons } from "../../utils/polygon-wfst-sync";
 import { WFST_WORKSPACE, WFST_NAMESPACE } from "astro:env/server";
 import { resolveStageFromUrl } from "../../lib/workflow/utils";

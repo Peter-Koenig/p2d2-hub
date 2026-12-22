@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: Vertragstest Masterportal-Modul editorUrl.js ↔ Astro-Feature-Editor
+// p2d2: Vertragstest Masterportal-Modul editorUrl.js ↔ frühere Editor-Adresse
 //
 // Das Modul liegt in der Masterportal-Quelle (supplement/masterportal/addons/
 // p2d2FeatureEditor/js/editorUrl.js) und wird hier per relativem Pfad als
 // Testcode importiert. Geprüft wird gegen den echten Quelltext der Zielseite
-// (src/pages/feature-editor/[featureId].astro), gegen die Extent-Regel aus
-// EditorState.ts, das UTM-Muster aus src/utils/crs.ts und die WFS-URL des
-// Friedhofs-Layers in services-p2d2.json. Kein Netzwerk, keine DB.
+// (src/pages/feature-editor/[featureId].astro), gegen das UTM-Muster aus
+// src/utils/crs.ts und die WFS-URL des Friedhofs-Layers in services-p2d2.json. Kein Netzwerk, keine DB.
 import { describe, it, expect } from "vitest";
 import { servedJson } from "./fixtures/masterportal-served";
 import { readFileSync } from "node:fs";
@@ -63,37 +62,13 @@ const stripLiterals = (cql: string): string =>
 describe("buildEditorUrl ↔ Zielseite /feature-editor/[featureId]", () => {
   it("setzt jeden von der Zielseite gelesenen Parameter nichtleer", () => {
     const page = read("src/pages/feature-editor/[featureId].astro");
-    const required = [
-      ...page.matchAll(/searchParams\.get\(\s*["']([A-Za-z_]+)["']\s*\)/g),
-    ].map((m) => m[1]);
-    // Schutz gegen ein veraltetes Suchmuster: die fünf bekannten Parameter.
-    expect(required).toEqual(
-      expect.arrayContaining([
-        "wp_name",
-        "container_type",
-        "name",
-        "extent",
-        "projection",
-      ]),
-    );
+    const gelesen = [...page.matchAll(/searchParams\.get\("([a-z_]+)"\)/g)].map((m) => m[1]);
+    // Schutz gegen ein veraltetes Suchmuster
+    expect(gelesen).toEqual(["wp_name", "name"]);
     const sp = parse(buildEditorUrl(GOLDEN_INPUT)).searchParams;
-    for (const key of required) {
+    for (const key of gelesen) {
       expect(sp.get(key), key).toBeTruthy();
     }
-  });
-
-  it("extent lässt sich mit der Regel aus EditorState.ts parsen", () => {
-    const editorState = read("src/components/feature-editor/EditorState.ts");
-    expect(editorState).toMatch(/\.split\(","\)\s*\.map\(Number\)/);
-    const extent = parse(buildEditorUrl(GOLDEN_INPUT))
-      .searchParams.get("extent")!
-      .split(",")
-      .map(Number);
-    expect(extent).toHaveLength(4);
-    for (const v of extent) expect(Number.isFinite(v)).toBe(true);
-    const [minX, minY, maxX, maxY] = extent;
-    expect(minX).toBeLessThan(maxX);
-    expect(minY).toBeLessThan(maxY);
   });
 
   it("Pfad /feature-editor/<encodeURIComponent(name)>, projection ist UTM", () => {
@@ -175,24 +150,6 @@ describe("buildChildCql", () => {
     ).toBe(
       "osm_admin_level=10 AND wp_name='de-Köln' AND container_type='cemetery' AND (name LIKE 'Deutz-%')",
     );
-  });
-
-  it("Friedhofs-Konfiguration ergibt Zeichen für Zeichen das CQL des Standalone", () => {
-    // Nachbildung von loadGrabflurData (src/utils/feature-popup-handler.ts)
-    // für Werte ohne Hochkomma.
-    const standalone = (wp: string, type: string, prefix: string) =>
-      `osm_admin_level=10 AND wp_name='${wp}' AND container_type='${type}' AND (name LIKE '${prefix}-%')`;
-    const src = read("src/utils/feature-popup-handler.ts");
-    expect(src).toContain(
-      "const cqlFilter = `osm_admin_level=10 AND wp_name='${cemeteryProps.wp_name}' AND container_type='${containerType}' AND (name LIKE '${namePattern}')`;",
-    );
-    expect(src).toContain("const namePattern = `${prefix}-%`;");
-    for (const p of fixture.parents) {
-      const prefix = childPrefix(p, PREFIX_FIELDS);
-      expect(
-        buildChildCql({ wpName: p.wp_name, containerType: p.container_type, prefix, ...KIDS }),
-      ).toBe(standalone(p.wp_name, p.container_type, prefix));
-    }
   });
 
   it("Kind-Level und Trenner sind Parameter", () => {

@@ -4,10 +4,12 @@
 import { ApiFehler, fehlerAusWfst } from "../sitzungen/fehler";
 import { geometrieZuGml, type Geometrie } from "./gml";
 import { buildBasicAuthHeader } from "./wfs-url";
-import type { WfstConfig } from "./wfst";
 
 /** Schreibziel einer Stage; `workspace` ist zugleich der Teil des Namensraums. */
-export interface WfstZiel extends WfstConfig {
+export interface WfstZiel {
+  endpoint: string;
+  username: string;
+  password: string;
   workspace: string;
 }
 

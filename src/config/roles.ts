@@ -20,13 +20,13 @@
  *   hasPermission(['editor'], 'openSession')              → false
  */
 export const PERMISSIONS: Record<string, string[]> = {
-  /** Session öffnen (POST /api/workflow/session, POST /api/editor/sessions) */
+  /** Session öffnen (POST /api/editor/sessions) */
   openSession: ["verwaltung"],
 
   /** Entwurf speichern (PUT /api/editor/sessions/:id/entwurf) */
   saveDraft: ["verwaltung"],
 
-  /** Session schliessen (PATCH /api/workflow/session/:id, POST …/abschluss) */
+  /** Session schliessen (POST /api/editor/sessions/:id/abschluss) */
   closeSession: ["verwaltung"],
 
   /** Version als publikationsfähig abschliessen (POST …/abschluss) */

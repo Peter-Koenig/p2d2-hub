@@ -4,14 +4,11 @@
 //
 // Ein Klick auf ein Gebiet führt zur nächsten Ebene oder in den Editor; bei
 // mehreren Möglichkeiten fragt ein Dialog (Logik in @p2d2/core/navigation).
-// Container aus `geo-containers` (Themen ohne Gebiete) öffnen wie bisher den
-// Feature-Editor, wenn sie Kind-Features haben.
+// Container aus `geo-containers` (Themen ohne Gebiete) zeigen nur ihre Angaben.
 // Inhalte des Dialogs entstehen nur über textContent.
 
 import type { Map as OLMap, MapBrowserEvent } from "ol";
 import type { FeatureLike } from "ol/Feature";
-import type { Extent } from "ol/extent";
-import { transformExtent } from "ol/proj";
 import {
   editorAdresse,
   editorFenster,
@@ -19,16 +16,13 @@ import {
   schrittText,
 } from "@p2d2/core/navigation";
 import type { Gebiet, Klickfolge, Schritt } from "@p2d2/core/navigation";
-import { wfsAuthClient } from "./wfs-auth";
-import { mapState } from "./map-state";
 import { registerEditorWindow } from "./cross-window-events";
 import { gebietVon } from "./wfs-layer-manager";
 import type { WFSLayerManager } from "./wfs-layer-manager";
 
 /** Eigenschaften eines Containers aus geo-containers. */
-interface CemeteryFeatureProperties {
+interface ContainerEigenschaften {
   name: string;
-  admin_name?: string | null;
   container_type: string;
   wp_name: string;
   osm_admin_level: number;
@@ -74,7 +68,7 @@ export class FeaturePopupHandler {
       if (gebiet) {
         this.klickAufGebiet(gebiet);
       } else if (feature) {
-        void this.handleCemeteryClick(feature);
+        this.klickAufContainer(feature);
       }
     });
     this.map.on("pointermove", (event) => {
@@ -133,42 +127,13 @@ export class FeaturePopupHandler {
 
   // --- Container ohne Gebiete ---
 
-  private async handleCemeteryClick(feature: FeatureLike): Promise<void> {
-    const props = feature.getProperties() as CemeteryFeatureProperties;
+  private klickAufContainer(feature: FeatureLike): void {
+    this.showInfoPopup(feature.getProperties() as ContainerEigenschaften);
     const extent = feature.getGeometry()?.getExtent();
-    if (!extent) return;
-
-    try {
-      if (await this.hatKinder(props)) {
-        this.oeffneEditor(
-          this.buildEditorUrl(props, extent),
-          `feature-editor-${encodeURIComponent(props.name)}`,
-        );
-      } else {
-        this.showInfoPopup(props);
-      }
-    } catch (error) {
-      console.error("[FeaturePopup] Kind-Features nicht ladbar:", error);
-      this.showInfoPopup(props);
-    }
-    this.map.getView().fit(extent, { padding: [30, 30, 30, 30], duration: 300, maxZoom: 18 });
+    if (extent) this.map.getView().fit(extent, { padding: [30, 30, 30, 30], duration: 300, maxZoom: 18 });
   }
 
-  /** Ob es zu einem Container Kind-Features gibt (z. B. Grabflure eines Friedhofs). */
-  private async hatKinder(cemeteryProps: CemeteryFeatureProperties): Promise<boolean> {
-    const prefix = cemeteryProps.admin_name?.trim() || cemeteryProps.name;
-    const namePattern = `${prefix}-%`;
-    const containerType = cemeteryProps.container_type;
-    const cqlFilter = `osm_admin_level=10 AND wp_name='${cemeteryProps.wp_name}' AND container_type='${containerType}' AND (name LIKE '${namePattern}')`;
-
-    const response = await wfsAuthClient.fetchWFS(
-      wfsAuthClient.buildWFSURL("geo-containers", { CQL_FILTER: cqlFilter }),
-    );
-    const json = await response.json();
-    return Array.isArray(json.features) && json.features.length > 0;
-  }
-
-  private showInfoPopup(props: CemeteryFeatureProperties): void {
+  private showInfoPopup(props: ContainerEigenschaften): void {
     const angaben = [
       ["Typ", props.container_type],
       ["Wikipedia", props.wp_name],
@@ -180,20 +145,6 @@ export class FeaturePopupHandler {
       element("div", "popup-info", ...angaben),
       element("div", "popup-error", element("p", "", "Keine Details verfügbar.")),
     );
-  }
-
-  /** Adresse des bisherigen Feature-Editors; Extent in EPSG:4326. */
-  private buildEditorUrl(props: CemeteryFeatureProperties, extent: Extent): string {
-    const viewProjection = this.map.getView().getProjection();
-    const params = new URLSearchParams({
-      wp_name: props.wp_name,
-      container_type: props.container_type,
-      name: props.name,
-      extent: transformExtent(extent, viewProjection, "EPSG:4326").join(","),
-      osm_admin_level: String(props.osm_admin_level),
-      projection: mapState.getState().localCRS || "EPSG:3857",
-    });
-    return `/feature-editor/${encodeURIComponent(props.name)}?${params}`;
   }
 
   // --- Fenster und Dialog ---

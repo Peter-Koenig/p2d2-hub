@@ -24,7 +24,7 @@ import {collectHits, createGebietFlow} from "./js/gebietFlow.js";
 const LOG = "[p2d2FeatureEditor]",
     // Relativ zur Portal-Seite, wie portalConf und layerConf in config.js.
     CONFIG_URL = "./resources/p2d2-editor-config.json",
-    // Projektion des Editor-Extents (Vertrag mit EditorState.ts).
+    // Projektion des Editor-Extents (Vertrag mit editorUrl.js).
     EDITOR_EXTENT_CRS = "EPSG:4326",
     MAP_POLL_MS = 100,
     MAP_WAIT_MAX_MS = 30000,

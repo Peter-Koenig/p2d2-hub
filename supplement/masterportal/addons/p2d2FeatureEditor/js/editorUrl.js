@@ -4,11 +4,9 @@
 //
 // Reines ES-Modul ohne Imports, DOM, Vue oder OpenLayers. Es bildet den
 // Vertrag zur Zielseite src/pages/feature-editor/[featureId].astro
-// (Pflichtparameter wp_name, container_type, name, extent, projection) und zur
-// Extent-Auswertung in src/components/feature-editor/EditorState.ts
-// (extent.split(",").map(Number), Reihenfolge Lon/Lat in WGS84) ab.
-// Präfixregel und CQL der Kinderprüfung entsprechen loadGrabflurData in
-// src/utils/feature-popup-handler.ts, ergänzt um die Maskierung von Hochkommata.
+// ab. Sie wertet wp_name und name aus und leitet zur Arbeitseinheit dieses
+// Namens im gemeinsamen Editor weiter, sonst zur Hauptkarte. Der Weg gilt nur
+// für Themen ohne Gebiete; mit Gebieten entscheidet gebietFlow.js.
 // Kind-Level, Trenner, Präfixfelder und Proxy-Pfad sind Parameter; die Werte
 // stehen in der Layer-Konfiguration (portal/resources/p2d2-editor-config.json).
 //

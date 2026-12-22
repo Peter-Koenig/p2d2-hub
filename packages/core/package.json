@@ -36,14 +36,6 @@
       "types": "./dist/map/map-config.d.ts",
       "import": "./dist/map/map-config.js"
     },
-    "./wfst/table-names": {
-      "types": "./dist/wfst/table-names.d.ts",
-      "import": "./dist/wfst/table-names.js"
-    },
-    "./wfst/wfst": {
-      "types": "./dist/wfst/wfst.d.ts",
-      "import": "./dist/wfst/wfst.js"
-    },
     "./wfst/gml": {
       "types": "./dist/wfst/gml.d.ts",
       "import": "./dist/wfst/gml.js"
@@ -60,17 +52,9 @@
       "types": "./dist/db/types.d.ts",
       "import": "./dist/db/types.js"
     },
-    "./workflow/types": {
-      "types": "./dist/workflow/types.d.ts",
-      "import": "./dist/workflow/types.js"
-    },
     "./workflow/utils": {
       "types": "./dist/workflow/utils.d.ts",
       "import": "./dist/workflow/utils.js"
-    },
-    "./workflow/db": {
-      "types": "./dist/workflow/db.d.ts",
-      "import": "./dist/workflow/db.js"
     },
     "./klassen": {
       "types": "./dist/klassen/index.d.ts",
@@ -91,10 +75,6 @@
     "./navigation": {
       "types": "./dist/navigation/index.d.ts",
       "import": "./dist/navigation/index.js"
-    },
-    "./qs/types": {
-      "types": "./dist/qs/types.d.ts",
-      "import": "./dist/qs/types.js"
     }
   },
   "scripts": {

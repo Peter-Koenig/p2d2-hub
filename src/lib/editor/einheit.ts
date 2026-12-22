@@ -44,6 +44,25 @@ export interface EinheitZeile {
   anzahl: number;
 }
 
+/** Einzige Arbeitseinheit dieses Namens; `null`, wenn es keine oder mehrere gibt. */
+export async function findeEinheit(k: Kontext, wpName: string, bezeichnung: string) {
+  try {
+    const zeilen = await k.db.unsafe(
+      `SELECT c.thema, e.feature_type, e.einheit_id
+         FROM ${tab(k, "wf_arbeitseinheiten")} e
+         JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
+         JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
+        WHERE normalize(k.wp_name::text) = normalize($1::text) AND normalize(e.bezeichnung) = normalize($2::text) LIMIT 2`,
+      [wpName, bezeichnung],
+    );
+    if (zeilen.length !== 1) return null;
+    const [z] = zeilen;
+    return { thema: z.thema as string, featureType: z.feature_type as string, einheitId: z.einheit_id as number };
+  } catch (e) {
+    throw fehlerAusDb(e);
+  }
+}
+
 /** Arbeitseinheiten der angegebenen Kommunen für die Übersicht der Verwaltung. */
 export async function ladeUebersicht(k: Kontext, wpNamen: readonly string[]): Promise<EinheitZeile[]> {
   try {
