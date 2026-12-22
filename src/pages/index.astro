@@ -81,6 +81,8 @@ for (const kategorie of kategorien) {
             const wunsch = new URLSearchParams(location.search);
             const kommune = wunsch.get("kommune");
             const kategorie = wunsch.get("kategorie");
+            // Der Willkommenstext würde die gewünschte Karte verdecken
+            if (kommune && kategorie) document.getElementById("map-onboarding-start")?.click();
             const waehle = (merkmal: string, slug: string) =>
                 document.querySelector<HTMLElement>(`[${merkmal}="${CSS.escape(slug)}"]`)?.click();
             setTimeout(() => {
