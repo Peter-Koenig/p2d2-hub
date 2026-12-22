@@ -72,7 +72,8 @@ export function hintergruende(ausdehnung4326: Extent, projektion: string, thema:
       zIndex: MAP_CONFIG.Z_INDEX.BASE,
       source: new TileWMS({
         url: d.url,
-        params: { LAYERS: d.layer, FORMAT: "image/png", TRANSPARENT: true, TILED: true },
+        // Ohne TILED: basemap.de und der Friedhofsplan lehnen freie Ausschnitte damit ab
+        params: { LAYERS: d.layer, FORMAT: "image/png", TRANSPARENT: true },
         projection: d.projektionen.includes(projektion) ? projektion : "EPSG:3857",
         crossOrigin: "anonymous",
         attributions: d.quelle,
