@@ -33,6 +33,44 @@ export interface EinheitAngaben {
 
 const MAX_VERSIONEN = 50;
 
+export interface EinheitZeile {
+  thema: string;
+  featureType: string;
+  klasse: string;
+  einheitId: number;
+  bezeichnung: string;
+  zustand: string;
+  version: number;
+  anzahl: number;
+}
+
+/** Arbeitseinheiten der angegebenen Kommunen für die Übersicht der Verwaltung. */
+export async function ladeUebersicht(k: Kontext, wpNamen: readonly string[]): Promise<EinheitZeile[]> {
+  try {
+    const zeilen = await k.db.unsafe(
+      `SELECT c.thema, e.feature_type, c.label, e.einheit_id, e.bezeichnung, e.state, e.head_version_nr, m.n
+         FROM ${tab(k, "wf_arbeitseinheiten")} e
+         JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
+         JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
+         JOIN (SELECT einheit_id, count(*)::int AS n FROM ${tab(k, "wf_einheit_mitglieder")} GROUP BY 1) m USING (einheit_id)
+        WHERE normalize(k.wp_name::text) = ANY (SELECT jsonb_array_elements_text($1::text::jsonb))`,
+      [JSON.stringify(wpNamen.map((n) => n.normalize("NFC")))],
+    );
+    return zeilen.map((z) => ({
+      thema: z.thema,
+      featureType: z.feature_type,
+      klasse: z.label,
+      einheitId: z.einheit_id,
+      bezeichnung: z.bezeichnung,
+      zustand: z.state,
+      version: z.head_version_nr,
+      anzahl: z.n,
+    }));
+  } catch (e) {
+    throw fehlerAusDb(e);
+  }
+}
+
 /** `null`, wenn es Klasse oder Einheit unter dieser Adresse nicht gibt. */
 export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType: string, einheitId: number): Promise<EinheitAngaben | null> {
   const klasse = findeKlasse(featureType);
