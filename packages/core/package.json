@@ -68,6 +68,10 @@
       "types": "./dist/klassen/index.d.ts",
       "import": "./dist/klassen/index.js"
     },
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js"
+    },
     "./import": {
       "types": "./dist/import/index.d.ts",
       "import": "./dist/import/index.js"
