@@ -11,6 +11,7 @@ export const fahrradstaender: FeatureKlasse = {
   version: 1,
   name: "fahrradstaender",
   label: "Fahrradständer",
+  titel: "inventarnr",
   geometrie: "Point",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },
   modi: ["offen", "geschuetzt"],

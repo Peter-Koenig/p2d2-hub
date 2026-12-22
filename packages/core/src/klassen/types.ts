@@ -68,6 +68,8 @@ export const featureKlasseSchema = z
     /** Namensteil der Tabellen und Layer: p2d2_<name>, v_<name>_aktuell, … */
     name: bezeichner,
     label: z.string().min(1),
+    /** Öffentliches Attribut, das ein Objekt für Menschen bezeichnet, z. B. die Grabnummer */
+    titel: bezeichner,
     geometrie: z.enum([
       "Point",
       "LineString",
@@ -103,6 +105,9 @@ export const featureKlasseSchema = z
   .strict()
   .refine((k) => new Set(k.attribute.map((a) => a.name)).size === k.attribute.length, {
     message: "Attributnamen müssen eindeutig sein",
+  })
+  .refine((k) => k.attribute.some((a) => a.name === k.titel && a.klasse !== "intern"), {
+    message: "titel muss ein öffentliches Attribut nennen",
   });
 
 export type Modus = z.infer<typeof modusSchema>;

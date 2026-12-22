@@ -1,0 +1,84 @@
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Angaben zur Arbeitseinheit für die Editorseite
+import type { Geometry } from "geojson";
+import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
+import { ApiFehler, fehlerAusDb, tab, type Kontext } from "@p2d2/core/sitzungen";
+
+export interface VersionsKopf {
+  nr: number;
+  basis: number;
+  herkunft: "abschluss" | "timeout" | "ruecksetzen";
+  publikationsfaehig: boolean;
+  erstellt: string;
+  geaendert: number;
+}
+
+export interface EinheitAngaben {
+  klasse: FeatureKlasse;
+  einheitId: number;
+  bezeichnung: string;
+  wpName: string;
+  zustand: string;
+  anzahl: number;
+  /** Von der Kommune veröffentlicht; Voraussetzung für den offenen Modus */
+  freigegeben: boolean;
+  demodaten: boolean;
+  /** EPSG:4326; `null` bei Objekten ohne Gebiet */
+  grenze: Geometry | null;
+  /** West, Süd, Ost, Nord in EPSG:4326 */
+  ausdehnung: [number, number, number, number];
+  versionen: VersionsKopf[];
+}
+
+const MAX_VERSIONEN = 50;
+
+/** `null`, wenn es Klasse oder Einheit unter dieser Adresse nicht gibt. */
+export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType: string, einheitId: number): Promise<EinheitAngaben | null> {
+  const klasse = findeKlasse(featureType);
+  if (!klasse || klasse.thema !== thema) return null;
+  try {
+    const [e] = await k.db.unsafe(
+      `SELECT e.bezeichnung, e.state, k.wp_name, m.n, ST_AsGeoJSON(e.gebiet, 9) AS grenze,
+              coalesce(f.kommune_frei, false) AS frei, coalesce(f.demodaten, false) AS demo,
+              ARRAY[ST_XMin(b.box), ST_YMin(b.box), ST_XMax(b.box), ST_YMax(b.box)] AS ausdehnung
+         FROM ${tab(k, "wf_arbeitseinheiten")} e
+         JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
+         LEFT JOIN ${tab(k, "wf_veroeffentlichungsfreigaben")} f ON f.kommune_id = e.kommune_id AND f.feature_type = e.feature_type
+        CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM ${tab(k, "wf_einheit_mitglieder")} WHERE einheit_id = e.einheit_id) m
+        CROSS JOIN LATERAL (
+          SELECT coalesce(e.gebiet::box2d, (SELECT ST_Extent(x.geom) FROM ${tab(k, `p2d2_${klasse.name}`)} x
+                   JOIN ${tab(k, "wf_einheit_mitglieder")} y ON y.feature_id = x.p2d2_uuid WHERE y.einheit_id = e.einheit_id)) AS box) b
+        WHERE e.feature_type = $1 AND e.einheit_id = $2`,
+      [featureType, einheitId],
+    );
+    if (!e || e.ausdehnung.includes(null)) return null;
+    const versionen = await k.db.unsafe(
+      `SELECT version_nr, basis_version_nr, herkunft, publikationsfaehig, created_at, anzahl_geaendert
+         FROM ${tab(k, "wf_versionen")} WHERE feature_type = $1 AND einheit_id = $2 ORDER BY version_nr DESC LIMIT ${MAX_VERSIONEN}`,
+      [featureType, einheitId],
+    );
+    return {
+      klasse,
+      einheitId,
+      bezeichnung: e.bezeichnung,
+      wpName: e.wp_name,
+      zustand: e.state,
+      anzahl: e.n,
+      freigegeben: e.frei,
+      demodaten: e.demo,
+      grenze: e.grenze && JSON.parse(e.grenze),
+      ausdehnung: e.ausdehnung,
+      versionen: versionen.map((v) => ({
+        nr: v.version_nr,
+        basis: v.basis_version_nr,
+        herkunft: v.herkunft,
+        publikationsfaehig: v.publikationsfaehig,
+        erstellt: new Date(v.created_at).toISOString(),
+        geaendert: v.anzahl_geaendert,
+      })),
+    };
+  } catch (e) {
+    throw e instanceof ApiFehler ? e : fehlerAusDb(e);
+  }
+}

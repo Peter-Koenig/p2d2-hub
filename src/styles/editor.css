@@ -1,0 +1,84 @@
+/* SPDX-FileCopyrightText: 2026 p2d2 Contributors */
+/* SPDX-License-Identifier: EUPL-1.2 */
+/* p2d2: Gestaltung des Editors */
+.ed-kopf {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  background: #f0fdf4;
+  border-bottom: 1px solid #bbf7d0;
+}
+.ed-kopf h1 { flex: 1; margin: 0; font-size: 1.125rem; font-weight: 600; text-align: center; }
+.ed-marke { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; }
+.ed-marke img { height: 2rem; }
+.ed-demo { padding: 0.125rem 0.5rem; border-radius: 0.25rem; background: #fef3c7; color: #78350f; font-size: 0.8125rem; }
+.ed-leer { margin: 4rem auto; padding: 0 1rem; max-width: 36rem; text-align: center; }
+.ed-leer h1 { font-size: 1.25rem; font-weight: 600; }
+.ed-leer a, .ed-dialog p a { color: #1d4ed8; text-decoration: underline; }
+
+.ed-arbeitsbereich {
+  flex: none; /* sonst wächst die Karte mit dem Formular und verschiebt den Ausschnitt */
+  position: relative;
+  display: grid;
+  grid-template: "leiste karte seite" minmax(0, 1fr) "fuss fuss fuss" auto / 6.5rem minmax(0, 1fr) 19rem;
+  height: calc(100dvh - 3.0625rem);
+  background: #fff;
+}
+.ed-leiste { grid-area: leiste; display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; overflow-y: auto; border-right: 1px solid #e2e8f0; }
+.ed-leiste button { display: flex; flex-direction: column; align-items: center; padding: 0.375rem 0.25rem; border: 1px solid transparent; border-radius: 0.375rem; font-size: 0.75rem; color: #1e293b; }
+.ed-leiste button span { font-size: 1.25rem; line-height: 1.5rem; }
+.ed-leiste button:hover:not(:disabled) { background: #f1f5f9; }
+.ed-leiste button[aria-pressed="true"] { background: #dcfce7; border-color: #15803d; font-weight: 600; }
+.ed-leiste hr { width: 100%; border-color: #e2e8f0; }
+.ed-karte { grid-area: karte; min-width: 0; min-height: 0; background: #e2e8f0; }
+.ed-karte .ol-viewport { touch-action: none; }
+.ed-seite { grid-area: seite; min-height: 0; padding: 1rem; overflow-y: auto; border-left: 1px solid #e2e8f0; }
+.ed-seite h2 { margin: 0 0 0.25rem; font-weight: 600; }
+.ed-objekte { margin-top: 1rem; font-size: 0.875rem; }
+.ed-objekte summary { cursor: pointer; font-weight: 600; }
+.ed-objekte ul { max-height: 16rem; margin-top: 0.5rem; overflow-y: auto; }
+.ed-objekte li button { width: 100%; padding: 0.25rem 0.5rem; border-radius: 0.25rem; text-align: left; }
+.ed-objekte li button:hover { background: #f1f5f9; }
+.ed-objekte li button[aria-pressed="true"] { background: #dcfce7; font-weight: 600; }
+.ed-optionen { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e2e8f0; }
+.ed-fuss { grid-area: fuss; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.5rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.875rem; }
+.ed-fuss .ed-klein { flex: 1; }
+.ed-arbeitsbereich:not([data-offen]) :is(.ed-leiste, .ed-fuss, .ed-seite) { visibility: hidden; }
+
+.ed-status::before { content: ""; display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.375rem; border-radius: 50%; background: #64748b; }
+.ed-status[data-art="gesichert"]::before { background: #15803d; }
+.ed-status:is([data-art="offen"], [data-art="sichert"])::before { background: #d97706; }
+.ed-status:is([data-art="gestoert"], [data-art="beendet"]) { color: #b91c1c; font-weight: 600; }
+.ed-status:is([data-art="gestoert"], [data-art="beendet"])::before { background: #b91c1c; }
+.ed-meldungen { position: absolute; z-index: 10; top: 0.75rem; left: 50%; width: min(32rem, 60%); transform: translateX(-50%); pointer-events: none; }
+.ed-meldung { margin: 0 0 0.5rem; padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: #1e293b; color: #fff; font-size: 0.875rem; }
+
+.ed-klein { font-size: 0.8125rem; color: #475569; }
+.ed-hinweis { margin: 0.5rem 0; padding: 0.375rem 0.5rem; border-left: 3px solid #b91c1c; background: #fef2f2; font-size: 0.875rem; }
+.ed-feld { display: block; margin-top: 0.75rem; font-size: 0.875rem; }
+.ed-feld > span { display: block; color: #475569; }
+.ed-feld :is(input, select, textarea) { width: 100%; padding: 0.375rem 0.5rem; border: 1px solid #94a3b8; border-radius: 0.25rem; background: #fff; font-size: 1rem; }
+.ed-haken { display: flex; gap: 0.5rem; align-items: baseline; margin-top: 0.5rem; font-size: 0.875rem; }
+
+dialog.ed-dialog[open] { margin: auto; padding: 1.5rem !important; width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border-radius: 0.75rem; box-shadow: 0 20px 40px rgb(0 0 0 / 0.3); }
+.ed-dialog::backdrop { background: rgb(15 23 42 / 0.45); }
+.ed-dialog h2 { margin: 0 0 0.5rem; font-size: 1.25rem; font-weight: 600; }
+.ed-dialogmeldung { min-height: 1.5rem; margin-top: 0.75rem; font-size: 0.875rem; font-weight: 600; }
+.ed-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; margin-top: 1rem; }
+:is(.ed-fuss, .ed-knoepfe) :is(button, a) { padding: 0.375rem 0.875rem; border: 1px solid #94a3b8; border-radius: 0.375rem; background: #fff; color: #1e293b; font-size: 0.875rem; }
+:is(.ed-fuss, .ed-knoepfe) .ed-haupt { border-color: #15803d; background: #15803d; color: #fff; }
+.ed-knoepfe .ed-gefahr { border-color: #b91c1c; color: #b91c1c; }
+.ed-link { color: #1d4ed8; text-align: left; text-decoration: underline; font-size: 0.875rem; }
+.ed-arbeitsbereich button { cursor: pointer; }
+.ed-arbeitsbereich button:disabled, .ed-dialog fieldset:disabled { opacity: 0.45; cursor: default; }
+.ed-arbeitsbereich :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #2563eb; outline-offset: 1px; }
+
+@media (max-width: 48rem) {
+  .ed-arbeitsbereich { grid-template: "leiste" auto "karte" minmax(0, 1fr) "seite" minmax(0, 13rem) "fuss" auto / minmax(0, 1fr); }
+  .ed-leiste { flex-direction: row; overflow-x: auto; border: 0; }
+  .ed-leiste button { min-width: 4.5rem; }
+  .ed-leiste hr { display: none; }
+  .ed-seite { border-left: 0; border-top: 1px solid #e2e8f0; }
+  .ed-meldungen { width: 90%; }
+}

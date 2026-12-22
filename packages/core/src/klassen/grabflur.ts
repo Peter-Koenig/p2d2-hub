@@ -10,6 +10,7 @@ export const grabflur: FeatureKlasse = {
   version: 1,
   name: "grabflure",
   label: "Grabflur",
+  titel: "flur_nr",
   geometrie: "MultiPolygon",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },
   modi: ["offen", "geschuetzt"],

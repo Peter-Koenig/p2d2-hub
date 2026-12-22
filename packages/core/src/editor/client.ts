@@ -22,8 +22,6 @@ export interface OeffnenAuftrag {
   modus: Modus;
   basisVersion?: number;
   altcha?: string;
-  /** Offener Modus: Zustimmung zur Beitragslizenz */
-  zustimmung?: boolean;
 }
 
 export interface Abschluss {
@@ -85,7 +83,9 @@ export class SitzungsClient {
       antwort = await this.hole(`${this.basis}${pfad}`, {
         method: methode,
         credentials: "same-origin",
-        ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }),
+        // Auch ohne Body: Sonst weist die Herkunftsprüfung des Servers den Aufruf ab
+        ...(methode === "GET" ? {} : { headers: { "Content-Type": "application/json" } }),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         ...optionen,
       });
     } catch {

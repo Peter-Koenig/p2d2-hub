@@ -12,6 +12,7 @@ export const grab: FeatureKlasse = {
   version: 1,
   name: "graeber",
   label: "Grab",
+  titel: "grabnummer",
   geometrie: "MultiPolygon",
   einheit: { art: "container", schwellwert: 300, maxAbstandM: 100 },
   modi: ["offen", "geschuetzt"],
