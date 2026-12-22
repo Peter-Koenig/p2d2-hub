@@ -4,6 +4,10 @@
 ---
 /// <reference types="vite/client" />
 import "../styles/feature-popup.css";
+import { DEFAULT_KOMMUNE_SLUG, getKommuneBySlug } from "../utils/kommune-utils";
+
+// Ansicht ohne gespeicherte Auswahl: Mitte, Zoom und Projektion der Standardkommune
+const start = (await getKommuneBySlug(DEFAULT_KOMMUNE_SLUG))?.map;
 ---
 
 <div class="w-full h-full flex justify-center items-center p-4 md:p-6">
@@ -19,8 +23,15 @@ import "../styles/feature-popup.css";
       relative"
     >
         <!-- Innerer Container für Canvas-Clipping -->
-        <div id="map" class="w-full h-full overflow-hidden relative">
+        <div
+            id="map"
+            class="w-full h-full overflow-hidden relative"
+            data-start={JSON.stringify(start)}
+        >
             <!-- OpenLayers Karte wird hier geladen -->
+
+            <!-- Krümelpfad der Gebiete (src/utils/gebiet-pfad.ts) -->
+            <div id="gebiet-pfad" class="gebiet-pfad" hidden></div>
 
             <!-- Switch-Buttons als Overlay ÜBER der Karte -->
             <div
@@ -126,6 +137,7 @@ import "../styles/feature-popup.css";
     import { mapState } from "../utils/map-state";
     import WFSLayerManager from "../utils/wfs-layer-manager";
     import FeaturePopupHandler from "../utils/feature-popup-handler";
+    import { verbindeGebietPfad } from "../utils/gebiet-pfad";
     import {
         P2D2EventType,
         addP2D2EventListener,
@@ -168,7 +180,6 @@ import "../styles/feature-popup.css";
     let resolutions: number[] | undefined = undefined;
     if (isUtmProjection(targetProjection)) {
         resolutions = calculateUtmResolutions();
-        console.log("Main Map: Using UTM resolutions for", targetProjection);
     }
 
     const map = new Map({
@@ -230,35 +241,16 @@ import "../styles/feature-popup.css";
         }, 50);
     });
 
-    // Initialize authorized WFS layer instead of WMS
-    import { wfsAuthClient } from "../utils/wfs-auth";
-
-    // Test WFS connection on startup
-    wfsAuthClient.testConnection().then((isConnected) => {
-        if (isConnected) {
-            console.log("[WFS] Connection successful");
-            console.log(
-                "[DEBUG] WFS Endpoint:",
-                wfsAuthClient.getConfig().endpoint,
-            );
-        } else {
-            console.warn("[WFS] Connection failed - check credentials");
-            console.warn("[DEBUG] Testing direct WFS URL...");
-            console.warn(
-                "[WFS] URL:",
-                wfsAuthClient.buildWFSURL("geo-containers", {
-                    maxFeatures: "1",
-                }),
-            );
-        }
-    });
-
-    // Initialize WFS Layer Manager
+    // Gebiete zur Auswahl, Klicks und Krümelpfad
     const wfsManager = new WFSLayerManager(map);
-
-    // Initialize Feature Popup Handler
-    const popupHandler = new FeaturePopupHandler(map);
+    const popupHandler = new FeaturePopupHandler(map, wfsManager);
     popupHandler.initializeClickHandler();
+    const gebietPfad = document.getElementById("gebiet-pfad");
+    if (gebietPfad) {
+        verbindeGebietPfad(gebietPfad, wfsManager, (gebiet, schritt) =>
+            popupHandler.fuehreAus(gebiet, schritt),
+        );
+    }
 
     // CRS Toggle functionality
     function updateCRSButton(): void {
@@ -297,8 +289,6 @@ import "../styles/feature-popup.css";
 
         // Use scale-preserving view transition
         toNewViewPreservingScale(map, targetCRS);
-
-        // PLACEHOLDER: Ready for new WFS implementation
 
         updateCRSButton();
     }
@@ -524,8 +514,6 @@ import "../styles/feature-popup.css";
                 // Update view projection
                 toNewViewPreservingScale(map, state.activeCRS);
 
-                // PLACEHOLDER: Ready for new WFS implementation
-
                 // Store selected kommune in state
                 mapState.setSelectedKommune(detail);
 
@@ -534,40 +522,26 @@ import "../styles/feature-popup.css";
                     dispatchP2D2Event(P2D2EventType.KOMMUNEN_FOCUS, detail);
                 }, 100);
             } else {
-                // Kein gespeicherter Zustand - initial auf Köln zentrieren
-                const koelnCenter = [6.9603, 50.9375];
-                const koelnZoom = 11;
-                const koelnProjection = "EPSG:25832";
-
-                try {
-                    registerUtm(koelnProjection);
-                } catch (error) {
-                    console.warn(
-                        "[initial] Could not register UTM projection, using default",
-                    );
-                }
-
-                // View auf Köln setzen mit UTM-Projektion
-                toNewViewPreservingScale(map, koelnProjection, false);
-
-                // Center und Zoom explizit setzen
-                const transformedCenter = transform(
-                    koelnCenter,
-                    "EPSG:4326",
-                    koelnProjection,
+                // Kein gespeicherter Zustand: Ausgangsansicht der Standardkommune
+                const start = JSON.parse(
+                    document.getElementById("map")?.dataset.start ?? "null",
                 );
-                map.getView().setCenter(transformedCenter);
-                map.getView().setZoom(koelnZoom);
+                if (isValidWgs84Coordinate(start?.center)) {
+                    const lokal = registerUtm(start.projection ?? "")
+                        ? start.projection
+                        : undefined;
+                    const projektion = lokal ?? mapState.getConfig().defaultCRS;
 
-                // CRS-Status aktualisieren
-                mapState.setActiveCRS(koelnProjection);
-                mapState.setLocalCRS(koelnProjection);
-                updateCRSButton();
-
-                // PLACEHOLDER: Ready for new WFS implementation
+                    toNewViewPreservingScale(map, projektion, false);
+                    map.getView().setCenter(
+                        transform(start.center, "EPSG:4326", projektion),
+                    );
+                    map.getView().setZoom(start.zoom ?? 11);
+                    mapState.setActiveCRS(projektion);
+                    mapState.setLocalCRS(lokal);
+                    updateCRSButton();
+                }
             }
-
-            // PLACEHOLDER: Ready for new WFS implementation
 
             // Mark as initialized
             mapState.setInitialized(true);
