@@ -31,6 +31,7 @@ import {
 
 /** Punkte der Prüfliste; `osm_uebernahme` nur bei Klassen mit OSM-Abbildung. */
 export const PRUEFPUNKTE = ["kein_spam", "zuordnung", "osm_uebernahme", "vollstaendig", "attribute"] as const;
+export const pruefpunkte = (klasse: Pick<Sitzung["klasse"], "osm">) => PRUEFPUNKTE.filter((p) => p !== "osm_uebernahme" || klasse.osm);
 
 /** Grenze des Ingress für eine Anfrage an den GeoServer: 1 MB. */
 const MAX_VORGANG_BYTES = 1_000_000;
@@ -68,7 +69,7 @@ export function pruefeAuftrag(s: Pick<Sitzung, "klasse" | "modus">, body: unknow
   let bestaetigt: Record<string, true> | null = null;
   if (publikationsfaehig && s.modus === "geschuetzt") {
     const eingabe = (typeof pruefliste === "object" && pruefliste !== null ? pruefliste : {}) as Record<string, unknown>;
-    const noetig = PRUEFPUNKTE.filter((p) => p !== "osm_uebernahme" || s.klasse.osm);
+    const noetig = pruefpunkte(s.klasse);
     const fehlend = noetig.filter((p) => eingabe[p] !== true);
     if (fehlend.length > 0) {
       throw new ApiFehler(422, "PRUEFLISTE_UNVOLLSTAENDIG", "Die Prüfliste ist nicht vollständig bestätigt.", { fehlend });

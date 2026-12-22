@@ -105,7 +105,9 @@ async function aufraeumen(): Promise<void> {
         await x("DELETE FROM wf_protokoll WHERE session_id = ANY ($1::text::bigint[])");
         await x("DELETE FROM wf_sessions WHERE id = ANY ($1::text::bigint[])");
         await tx.unsafe("DELETE FROM wf_sperrvermerke WHERE erfasst_von = $1", [AKTEUR]);
-        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1", [AKTEUR]);
+        // Entscheidungen und Meldungen der QS-1 hängen an keiner Sitzung
+        const einheiten = `{${[rheinkassel, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
+        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by = 'system:meldungen' AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
         for (const e of [rheinkassel, klein, gross].filter(Boolean)) {
           await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei] as any[]);
         }
@@ -490,6 +492,148 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
 
     /** Beendet die QS aus den vorigen Tests, damit die Einheit wieder zu öffnen ist. */
     const aufEinheitFreigeben = (e: Einheit) => q("UPDATE wf_arbeitseinheiten SET state = 'bearbeitet', qs_version_nr = NULL WHERE einheit_id = $1", [e.id]);
+  });
+
+  describe("erste Prüfung (QS-1)", () => {
+    const token = async (cookie: string | null) => {
+      const r = await oeffnen(klein, cookie, { modus: "offen", altcha: await altcha() });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const gesetzt = r.headers.get("set-cookie")?.split(";")[0];
+      return { id: r.body.sessionId as number, cookie: [cookie, gesetzt].filter(Boolean).join("; ") };
+    };
+    /** Offene Version: ein Grab umbenannt, ein anderes um etwa einen Meter verschoben. */
+    const einreichen = async (cookie: string | null = null, publikationsfaehig = true) => {
+      const s = await token(cookie);
+      const { features } = (await ruf("GET", pfad(s.id, "/features"), s.cookie)).body;
+      const verschoben = entwurf(features[1], 2, Object.fromEntries(GRAB_OFFEN.map((n) => [n, features[1].properties[n]])), 0.0000142);
+      await ruf("PUT", pfad(s.id, "/entwurf"), s.cookie, { features: [{ ...grab(features[0], 1, GRAB_OFFEN), geometry: features[0].geometry }, verschoben] });
+      const ende = await ruf("POST", pfad(s.id, "/abschluss"), s.cookie, { publikationsfaehig, kommentar: "Bitte prüfen" });
+      expect(ende.status, JSON.stringify(ende.body)).toBe(200);
+      return { ...s, versionNr: ende.body.versionNr as number, ids: [features[0].id, features[1].id] as string[] };
+    };
+    const qs = (rest = "") => `/api/qs/1/grab/${klein.id}${rest}`;
+    const entscheide = (cookie: string | null, body: unknown) => ruf("POST", qs("/entscheidung"), cookie, body);
+    const bestanden = (versionNr: number) => ({ versionNr, ergebnis: "bestanden", checkliste: PRUEFLISTE });
+    let pruefer: string, zweiter: string;
+    let erste: Awaited<ReturnType<typeof einreichen>>;
+
+    beforeAll(async () => {
+      await aufraeumen();
+      pruefer = await anmelden("pruefer", ["qs1_reviewer"], "de-Bonn");
+      zweiter = await anmelden("zweiter", ["qs1_reviewer"], "de-Bonn");
+      erste = await einreichen();
+    });
+    afterAll(aufraeumen);
+
+    it("zeigt Arbeitsliste und Entscheidung nur mit Prüfrecht", async () => {
+      expect((await ruf("GET", "/api/qs/1/aufgaben", null)).status).toBe(401);
+      expect((await ruf("GET", "/api/qs/1/aufgaben", verwaltung)).body.error).toBe("KEIN_RECHT");
+      expect((await entscheide(verwaltung, bestanden(1))).body.error).toBe("KEIN_RECHT");
+      const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben?klasse=grab&kommune=de-K%C3%B6ln", pruefer)).body;
+      expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 1, geaendert: 2, anzahl: klein.anzahl, eigene: false, nachpruefung: false, vorbelastet: false, meldungen: 0 });
+      expect((await ruf("GET", "/api/qs/1/aufgaben?kommune=de-Bonn", pruefer)).body.aufgaben).toEqual([]);
+    });
+
+    it("stellt geänderte Objekte dem freigegebenen Stand gegenüber", async () => {
+      expect((await ruf("GET", qs(), null)).status).toBe(401);
+      const { body } = await ruf("GET", qs(), pruefer);
+      expect(body).toMatchObject({ versionNr: 1, vergleichVersionNr: 0, kommentar: "Bitte prüfen", darfEntscheiden: true, eigene: false, maengel: [], pruefpunkte: [...PRUEFPUNKTE] });
+      const [umbenannt, verschoben] = erste.ids.map((id) => body.geaendert.find((f: any) => f.id === id));
+      expect(body.geaendert).toHaveLength(2);
+      expect(umbenannt).toMatchObject({ titel: "T1", geaendert: { geometrie: false, attribute: ["grabnummer"] }, neu: { attribute: { grabnummer: "T1" } }, masse: { verschiebungM: null } });
+      expect(umbenannt.neu.attribute).not.toHaveProperty("gkey");
+      expect(verschoben.geaendert).toEqual({ geometrie: true, attribute: [] });
+      expect(verschoben.masse.verschiebungM).toBeGreaterThan(0.9);
+      expect(verschoben.masse.verschiebungM).toBeLessThan(1.1);
+      expect(verschoben.masse.flaecheNeuM2).toBeCloseTo(verschoben.masse.flaecheAltM2, 3);
+      expect(body.unveraendert.reduce((n: number, u: any) => n + u.anzahl, 0)).toBe(klein.anzahl - 2);
+      expect((await ruf("GET", qs(), ohneRolle)).body.darfEntscheiden).toBe(false);
+      expect((await ruf("GET", `/api/qs/1/grab/${gross.id}`, pruefer)).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      expect((await ruf("GET", "/api/qs/1/grab/999999", pruefer)).status).toBe(404);
+    });
+
+    it("erzwingt das Vier-Augen-Prinzip", async () => {
+      const selbst = `${pruefer}; ${erste.cookie}`;
+      expect((await ruf("GET", qs(), selbst)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
+      for (const body of [bestanden(1), { versionNr: 1, ergebnis: "vandalismus" }, { versionNr: 1, ergebnis: "maengel", maengel: [{ feature: null, punkt: "attribute", beschreibung: "x" }] }]) {
+        const r = await entscheide(selbst, body);
+        expect([r.status, r.body.error]).toEqual([403, "EIGENER_BEITRAG"]);
+      }
+      expect(await version(erste.id)).toMatchObject({ state: "qs1_ausstehend" });
+    });
+
+    it("prüft die Entscheidung", async () => {
+      const mangel = { feature: erste.ids[0], punkt: "attribute", beschreibung: "falsch" };
+      const faelle: [unknown, number, string][] = [
+        [{ versionNr: 1, ergebnis: "bestanden", checkliste: { ...PRUEFLISTE, attribute: false } }, 422, "PRUEFLISTE_UNVOLLSTAENDIG"],
+        [{ versionNr: 1, ergebnis: "maengel" }, 422, "MAENGEL_FEHLEN"],
+        [{ versionNr: 1, ergebnis: "maengel", maengel: [{ ...mangel, beschreibung: " " }] }, 422, "MAENGEL_FEHLEN"],
+        [{ versionNr: 1, ergebnis: "maengel", maengel: [null] }, 422, "MAENGEL_FEHLEN"],
+        [{ versionNr: 1, ergebnis: "maengel", maengel: [{ ...mangel, feature: "00000000-0000-4000-8000-000000000000" }] }, 422, "NICHT_MITGLIED"],
+        [{ versionNr: 1, ergebnis: "gut" }, 400, "ANFRAGE_UNGUELTIG"],
+        [{ ...bestanden(2) }, 409, "ZUSTAND_UNZULAESSIG"],
+        [{ versionNr: 1, ergebnis: "sperre_aufgehoben" }, 409, "ZUSTAND_UNZULAESSIG"],
+      ];
+      for (const [body, status, code] of faelle) {
+        const r = await entscheide(pruefer, body);
+        expect([r.status, r.body.error], JSON.stringify(body)).toEqual([status, code]);
+      }
+    });
+
+    it("lehnt mit Mängeln ab, prüft nach und erkennt angemeldete Beitragende", async () => {
+      const maengel = [{ feature: erste.ids[0], punkt: "attribute", beschreibung: "Nummer <b>falsch</b>" }];
+      expect((await entscheide(pruefer, { versionNr: 1, ergebnis: "maengel", maengel })).body).toEqual({ zustand: "qs1_abgelehnt" });
+
+      // Angemeldet, aber im offenen Modus: Das Konto wird auch ohne das Cookie erkannt
+      const zweite = await einreichen(zweiter);
+      expect(zweite.versionNr).toBe(2);
+      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: true, maengel });
+      expect((await entscheide(zweiter, bestanden(2))).body.error).toBe("EIGENER_BEITRAG");
+      const [s] = await q("SELECT row_to_json(s)::text AS alles FROM wf_sessions s WHERE id = $1", [zweite.id]);
+      expect(s.alles).not.toContain("zweiter");
+      // Wer den abgelehnten Vorgänger eingereicht hat, bleibt beteiligt
+      expect((await entscheide(`${pruefer}; ${erste.cookie}`, bestanden(2))).body.error).toBe("EIGENER_BEITRAG");
+
+      const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben", pruefer)).body;
+      expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 2, nachpruefung: true });
+      const gleichzeitig = await Promise.all([1, 2, 3].map(() => entscheide(pruefer, bestanden(2))));
+      expect(gleichzeitig.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+      expect(gleichzeitig.find((r) => r.status === 200)!.body).toEqual({ zustand: "qs2_ausstehend" });
+      expect(await q("SELECT 1 FROM wf_qs_maengel WHERE einheit_id = $1 AND erledigt_am IS NULL", [klein.id])).toHaveLength(0);
+    });
+
+    it("sperrt nach vier Meldungen, entsperrt und verwirft Vandalismus", async () => {
+      await aufraeumen();
+      const s = await einreichen();
+      const melde = (cookie: string | null) => ruf("POST", qs("/meldung"), cookie, { versionNr: 1, grund: "Werbung" });
+      expect((await melde(null)).status).toBe(401);
+      const konten = await Promise.all([1, 2, 3, 4].map((n) => anmelden(`konto${n}`, ["editor"], "de-Köln")));
+      const antworten = [];
+      for (const konto of [konten[0], ...konten]) antworten.push((await melde(konto)).body.gesperrt);
+      expect(antworten).toEqual([false, false, false, false, true]);
+      expect((await ruf("GET", qs(), konten[0])).body).toMatchObject({ zustand: "gesperrt", gemeldet: true, meldungen: 4 });
+      expect((await entscheide(pruefer, bestanden(1))).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      expect((await entscheide(pruefer, { versionNr: 1, ergebnis: "sperre_aufgehoben" })).body).toEqual({ zustand: "qs1_ausstehend" });
+      expect((await entscheide(pruefer, { versionNr: 1, ergebnis: "vandalismus", kommentar: "Werbung" })).body).toEqual({ zustand: "unbearbeitet" });
+
+      await einreichen(s.cookie);
+      const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben", pruefer)).body;
+      expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 2, vorbelastet: true });
+    });
+
+    it("zeigt die größte Einheit in vertretbarer Zeit", async () => {
+      const r = await oeffnen(gross, null, { modus: "offen", altcha: await altcha() });
+      const cookie = r.headers.get("set-cookie")!.split(";")[0];
+      const { features } = (await ruf("GET", pfad(r.body.sessionId, "/features"), cookie)).body;
+      const neu = features.slice(0, 400).map((f: any, i: number) => entwurf(f, i + 1, Object.fromEntries(GRAB_OFFEN.map((n) => [n, f.properties[n]])), 0.00001 * (i + 1)));
+      await ruf("PUT", pfad(r.body.sessionId, "/entwurf"), cookie, { features: neu });
+      expect((await ruf("POST", pfad(r.body.sessionId, "/abschluss"), cookie, { publikationsfaehig: true })).body.zustand).toBe("qs1_ausstehend");
+      const ansicht = await ruf("GET", `/api/qs/1/grab/${gross.id}`, pruefer);
+      zeige("Prüfansicht, 400 von 4933 geändert", ansicht.ms);
+      expect(ansicht.body.geaendert).toHaveLength(400);
+      expect(ansicht.body.imStapel).toBeGreaterThan(4000);
+      expect(ansicht.ms).toBeLessThan(5000);
+    }, 60_000);
   });
 
   describe("größte Einheit", () => {

@@ -30,6 +30,7 @@ export interface QsAufgabe {
   versionNr: number;
   /** ISO 8601 */
   eingereicht: string;
+  /** Gegenüber der Basisversion; die Prüfansicht vergleicht mit dem freigegebenen Stand */
   geaendert: number;
   anzahl: number;
   meldungen: number;
