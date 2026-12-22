@@ -13,7 +13,7 @@ import VectorSource from "ol/source/Vector";
 import { Circle, Fill, Stroke, Style, Text } from "ol/style";
 import { MAP_CONFIG } from "@/config/map-config";
 import type { FeatureKlasse } from "@p2d2/core/klassen";
-import type { QsAnsicht } from "@p2d2/core/qs";
+import type { QsVergleich } from "@p2d2/core/qs";
 import { FARBE, GRENZE_STIL, kartenAnsicht, nachfolger } from "../editor/karte";
 import { hintergruende, type Hintergrund } from "../editor/hintergrund";
 
@@ -21,7 +21,7 @@ export interface PruefKartenOptionen {
   ziel: HTMLElement;
   projektion: string;
   klasse: FeatureKlasse;
-  ansicht: QsAnsicht;
+  vergleich: QsVergleich;
   beiAuswahl: (id: string | null) => void;
 }
 
@@ -40,10 +40,10 @@ export class PruefKarte {
   readonly #grenze = new VectorSource<Feature<OlGeometrie>>();
   #auswahl: string | null = null;
 
-  constructor({ ziel, projektion, klasse, ansicht, beiAuswahl }: PruefKartenOptionen) {
+  constructor({ ziel, projektion, klasse, vergleich, beiAuswahl }: PruefKartenOptionen) {
     const format = new GeoJSON({ dataProjection: "EPSG:4326", featureProjection: projektion });
     const feature = (geometrie: unknown, eigenschaften: Record<string, unknown> = {}) => new Feature({ ...eigenschaften, geometry: format.readGeometry(geometrie) });
-    for (const f of ansicht.geaendert) {
+    for (const f of vergleich.geaendert) {
       const neu = feature(f.neu.geometrie, { titel: f.titel });
       neu.setId(f.id);
       this.#neu.addFeature(neu);
@@ -54,7 +54,7 @@ export class PruefKarte {
     }
     // Im Stapel liegen Objekte verschiedener Form um denselben Mittelpunkt; die Summe steht am ersten
     const stapel = new Map<string, Feature<OlGeometrie>>();
-    for (const u of ansicht.unveraendert) {
+    for (const u of vergleich.unveraendert) {
       const f = feature(u.geometrie, { anzahl: u.anzahl });
       const mitte = getCenter(f.getGeometry()!.getExtent()).map((x) => x.toFixed(2)).join(" ");
       const erstes = stapel.get(mitte);
@@ -64,9 +64,9 @@ export class PruefKarte {
       } else stapel.set(mitte, f);
       this.#umgebung.addFeature(f);
     }
-    if (ansicht.grenze) this.#grenze.addFeature(feature(ansicht.grenze));
+    if (vergleich.grenze) this.#grenze.addFeature(feature(vergleich.grenze));
 
-    this.hintergruende = hintergruende(ansicht.ausdehnung, projektion, klasse.thema);
+    this.hintergruende = hintergruende(vergleich.ausdehnung, projektion, klasse.thema);
     const zIndex = MAP_CONFIG.Z_INDEX.GRAVES;
     const neu = new VectorLayer({
       source: this.#neu,
@@ -93,8 +93,8 @@ export class PruefKarte {
       interactions: standardInteraktionen({ altShiftDragRotate: false, pinchRotate: false }),
       view: kartenAnsicht(projektion),
     });
-    this.olMap.getView().fit(transformExtent(ansicht.ausdehnung, "EPSG:4326", projektion), { padding: [40, 40, 40, 40] });
-    if (ansicht.geaendert.length > 0) this.zeigeAlles(0);
+    this.olMap.getView().fit(transformExtent(vergleich.ausdehnung, "EPSG:4326", projektion), { padding: [40, 40, 40, 40] });
+    if (vergleich.geaendert.length > 0) this.zeigeAlles(0);
 
     // Liegen Objekte übereinander, wählt jeder Klick das nächste
     this.olMap.on("singleclick", (e) => {
