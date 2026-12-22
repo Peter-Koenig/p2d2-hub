@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { solveChallenge } from "altcha-lib";
 import postgres from "postgres";
-import { PRUEFPUNKTE } from "@p2d2/core/sitzungen";
+import { PRUEFPUNKTE, ladeEinheit, type Kontext } from "@p2d2/core/sitzungen";
 import { applySessionCookie } from "../../lib/auth/session";
 
 vi.mock("astro:env/server", () => ({ SESSION_SECRET: process.env.SESSION_SECRET ?? "x", OIDC_CLIENT_ID: "x" }));
@@ -29,7 +29,7 @@ async function ruf(methode: string, pfad: string, cookie: string | null, body?: 
   const t = performance.now();
   const r = await fetch(`${URL_BASIS}${pfad}`, {
     method: methode,
-    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(cookie ? { Cookie: cookie } : {}), ...kopf },
+    headers: { ...(methode === "GET" ? {} : { "Content-Type": "application/json" }), ...(cookie ? { Cookie: cookie } : {}), ...kopf },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
@@ -251,6 +251,11 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect((await ruf("DELETE", pfad(id), verwaltung)).body.error).toBe("ENTWUERFE_VORHANDEN");
     });
 
+    it("nimmt schreibende Aufrufe nur mit JSON-Content-Type an", async () => {
+      const r = await fetch(`${URL_BASIS}${pfad(id, "/herzschlag")}`, { method: "POST", headers: { Cookie: verwaltung } });
+      expect([403, 415]).toContain(r.status); // 403: Herkunftsprüfung im Produktions-Build
+    });
+
     it("wartet auf eine belegte Einheit und meldet dann 503", async () => {
       await sql.begin(async (tx) => {
         await tx.unsafe("SELECT 1 FROM wf_arbeitseinheiten WHERE einheit_id = $1 FOR UPDATE", [rheinkassel.id]);
@@ -346,6 +351,25 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const [s] = await q("SELECT akteur, inhaber_hash, row_to_json(s)::text AS alles FROM wf_sessions s WHERE id = $1", [id]);
       expect(s.akteur).toBe(`anon#${s.inhaber_hash.slice(0, 12)}`);
       expect(s.alles).not.toContain(token);
+    });
+
+    it("setzt die Freigabe der Kommune voraus", async () => {
+      // Der Server sieht die Änderung nicht: Sie bleibt in einer Transaktion, die zurückgerollt wird
+      const zurueck = new Error("ROLLBACK");
+      const ergebnis: unknown[] = [];
+      const lauf = sql.begin(async (tx) => {
+        await tx.unsafe("SET LOCAL lock_timeout = '3s'");
+        const k = { schema: `p2d2_${STAGE}`, db: { begin: (fn: any) => tx.savepoint(fn) } } as unknown as Kontext;
+        const lade = (e: Einheit, modus: "offen" | "geschuetzt") => ladeEinheit(k, e.klasse, e.id, modus).then((r) => r.wpName, (f) => f.code);
+        ergebnis.push(await lade(klein, "offen"));
+        await tx.unsafe("UPDATE wf_veroeffentlichungsfreigaben SET kommune_frei = false, geaendert_von = $1 WHERE feature_type = 'grab'", [AKTEUR]);
+        ergebnis.push(await lade(klein, "offen"), await lade(klein, "geschuetzt"), await lade(rheinkassel, "offen"));
+        await tx.unsafe("DELETE FROM wf_veroeffentlichungsfreigaben WHERE feature_type = 'grab'");
+        ergebnis.push(await lade(klein, "offen"));
+        throw zurueck;
+      });
+      await expect(lauf).rejects.toBe(zurueck);
+      expect(ergebnis).toEqual(["de-Köln", "EINHEIT_UNBEKANNT", "de-Köln", "de-Köln", "EINHEIT_UNBEKANNT"]);
     });
 
     it("löst eine Aufgabe nur einmal ein und erlaubt eine Sitzung je Token", async () => {

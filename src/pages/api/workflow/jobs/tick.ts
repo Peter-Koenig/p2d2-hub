@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 //
 // POST /api/workflow/jobs/tick – regelmäßiger Lauf, jede Minute von außen
-// ausgelöst. Anmeldung mit `Authorization: Bearer <P2D2_JOB_TOKEN>`.
+// ausgelöst. Anmeldung mit `Authorization: Bearer <P2D2_JOB_TOKEN>`; auch ohne
+// Body ist `Content-Type: application/json` nötig.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { P2D2_JOB_TOKEN } from "astro:env/server";
 import { ApiFehler, jobLauf } from "@p2d2/core/sitzungen";

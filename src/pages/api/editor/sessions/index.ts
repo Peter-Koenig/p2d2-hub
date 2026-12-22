@@ -4,7 +4,8 @@
 // POST /api/editor/sessions – Sitzung für eine Arbeitseinheit öffnen
 //
 // Body: { klasse, einheit, modus: "offen" | "geschuetzt", basisVersion?, altcha? }
-// Offener Modus: ALTCHA-Lösung, Inhaberschaft über ein Token im Cookie.
+// Offener Modus: Freigabe der Kommune, ALTCHA-Lösung, Inhaberschaft über ein
+// Token im Cookie.
 // Geschützter Modus: Anmeldung, Rolle und Mitgliedschaft in der Kommune.
 import {
   ApiFehler,

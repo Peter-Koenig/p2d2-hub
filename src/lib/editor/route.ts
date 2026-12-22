@@ -20,9 +20,20 @@ export function protokolliere(stelle: string, e: ApiFehler): void {
   console.error(`[sitzungen] ${stelle}: ${e.code}${ursache ? ` (${ursache})` : ""}`);
 }
 
+/**
+ * Schreibende Aufrufe brauchen auch ohne Body einen JSON-Content-Type: Im
+ * Produktions-Build weist die Herkunftsprüfung von Astro sie sonst mit 403 ab,
+ * im Dev-Server nicht. Hinter dem Ingress hilft auch der Origin-Kopf nicht.
+ */
+function pruefeInhaltstyp({ method, headers }: Request): void {
+  if (method === "GET" || /^application\/(geo\+)?json\b/i.test(headers.get("content-type") ?? "")) return;
+  throw new ApiFehler(415, "ANFRAGE_UNGUELTIG", "Content-Type application/json erwartet.");
+}
+
 export function route(vorgang: (ctx: APIContext, k: Kontext) => Promise<Response>): APIRoute {
   return async (ctx) => {
     try {
+      pruefeInhaltstyp(ctx.request);
       return await vorgang(ctx, leseKontext());
     } catch (e) {
       const fehler = fehlerAusDb(e);
@@ -62,9 +73,6 @@ export function sitzungAlsJson(s: Sitzung) {
 
 /** Liest einen JSON-Body bis zur angegebenen Größe. */
 export async function leseJson(request: Request, maxBytes = 64 * 1024): Promise<unknown> {
-  if (!/^application\/(geo\+)?json\b/i.test(request.headers.get("content-type") ?? "")) {
-    throw new ApiFehler(415, "ANFRAGE_UNGUELTIG", "Content-Type application/json erwartet.");
-  }
   const teile: Uint8Array[] = [];
   let groesse = 0;
   for await (const teil of (request.body ?? []) as AsyncIterable<Uint8Array>) {
