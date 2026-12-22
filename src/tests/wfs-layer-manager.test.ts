@@ -35,7 +35,7 @@ const zeile = (thema: string, gebiet_id: number, eltern_id: number | null, geome
     ist_kommune: eltern_id === null,
     anzahl: 5,
     klassen: JSON.stringify([
-      { feature_type: thema, label: "Objekt", anzahl: 5, weiter: eltern_id === null, einheit_id: eltern_id && 70 + gebiet_id, zustand: null, rest: [] },
+      { feature_type: thema, label: "Objekt", mehrzahl: "Objekte", anzahl: 5, weiter: eltern_id === null, einheit_id: eltern_id && 70 + gebiet_id, zustand: null, rest: [] },
     ]),
   },
 });

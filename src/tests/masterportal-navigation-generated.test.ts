@@ -37,8 +37,8 @@ describe("js/navigation.js (erzeugt)", () => {
       anzahl: 10,
       klassen: JSON.stringify(klassen),
     });
-    const grab = { feature_type: "grab", label: "Grab", anzahl: 9000, weiter: true, einheit_id: null, rest: [] };
-    const flur = { feature_type: "grabflur", label: "Grabflur", anzahl: 87, weiter: false, einheit_id: 2, rest: [] };
+    const grab = { feature_type: "grab", label: "Grab", mehrzahl: "Gräber", anzahl: 9000, weiter: true, einheit_id: null, rest: [] };
+    const flur = { feature_type: "grabflur", label: "Grabflur", mehrzahl: "Grabflure", anzahl: 87, weiter: false, einheit_id: 2, rest: [] };
     const lauf = (m: typeof quelle) => {
       const kommune = m.parseGebiet(zeile(512, null, [grab]));
       const friedhof = m.parseGebiet(zeile(9, 512, [grab, flur]));
