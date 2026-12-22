@@ -4,6 +4,7 @@
 import type { APIRoute } from "astro";
 import { getOidcConfig } from "../../../lib/auth/oidc-client";
 import { getOrigin } from "../../../lib/auth/origin-helper";
+import { eigenesZiel } from "../../../lib/auth/return-to";
 import { setCookie } from "../../../lib/auth/session";
 import { buildAuthorizationUrl } from "openid-client";
 import { OIDC_ZITADEL_PROJECT_ID } from "astro:env/server";
@@ -28,9 +29,8 @@ export const GET: APIRoute = async ({ request, redirect }) => {
     .replace(/=+$/, "");
 
   const url = new URL(request.url);
-  const returnTo = url.searchParams.get("returnTo") ?? "/";
-
   const origin = getOrigin();
+  const returnTo = eigenesZiel(url.searchParams.get("returnTo"), origin);
   const redirectUri = `${origin}/api/auth/callback`;
 
   // Basis-Scopes immer. Rollen/Metadaten kommen in Keycloak ueber Token-/User-
