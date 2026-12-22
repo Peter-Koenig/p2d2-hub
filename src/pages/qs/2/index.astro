@@ -1,0 +1,133 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Liste der zweiten Prüfung (QS-2): Ankündigung, Fristen, Kartendaten
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import ListenKopf from "../../../components/qs/ListenKopf.astro";
+import { findeKlasse } from "@p2d2/core/klassen";
+import { ladeQs2Einheiten, type Qs2Einheit } from "@p2d2/core/qs";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { getOrigin } from "../../../lib/auth/origin-helper";
+import { protokolliere } from "../../../lib/editor/route";
+import { fristText } from "../../../lib/editor/texte";
+import { leseKontext } from "../../../lib/editor/umgebung";
+import { leseQs2Aufrufer } from "../../../lib/editor/zugriff";
+import { leseFilter, qsRechte } from "../../../lib/qs";
+
+if (!qsRechte(Astro).qs2) return Astro.redirect("/");
+
+const filter = await leseFilter(Astro.url);
+const aufrufer = leseQs2Aufrufer(Astro);
+let einheiten: Qs2Einheit[] = [];
+let stoerung = "";
+try {
+  einheiten = await ladeQs2Einheiten(leseKontext(), aufrufer, filter);
+} catch (e) {
+  if (!(e instanceof ApiFehler)) throw e;
+  protokolliere("Liste QS-2", e);
+  stoerung = e.message;
+  Astro.response.status = e.status;
+}
+
+const waehlbar = aufrufer.darfAnkuendigen ? einheiten.filter((e) => !e.frist) : [];
+const ARTEN = [
+  { art: "echt", label: "echten Daten", n: waehlbar.filter((e) => !e.demodaten).length },
+  { art: "demo", label: "Demodaten", n: waehlbar.filter((e) => e.demodaten).length },
+].filter((x) => x.n > 0);
+const kartendaten = [...new Map(einheiten.map((e) => [`${e.kommune}/${e.featureType}`, e])).values()].map((e) => ({
+  titel: `${findeKlasse(e.featureType)?.labelMehrzahl ?? e.klasse}, ${filter.ort(e.kommune)}`,
+  url: `${getOrigin()}/api/umap/${encodeURIComponent(e.kommune)}/${e.featureType}.geojson`,
+}));
+---
+
+<BaseLayout title="Zweite Prüfung | p2d2">
+  <section class="w-full max-w-5xl mx-auto px-6 py-10">
+    <ListenKopf stufe={2} text="Die lokale OSM-Gruppe kann bis zum Ende der Frist Einwände erheben. Ohne offene Einwände sind die Daten danach frei für den Export." filter={filter} stoerung={stoerung} />
+
+    {!stoerung && einheiten.length === 0 && <p class="text-gray-700">Hier wartet gerade nichts auf die zweite Prüfung.</p>}
+    {einheiten.length > 0 && (
+      <table class="w-full bg-white rounded-xl border border-gray-200 text-left max-sm:block">
+        <thead class="text-sm text-gray-700 border-b border-gray-300 max-sm:sr-only">
+          <tr>
+            {waehlbar.length > 0 && <th class="p-3"><span class="sr-only">Auswahl</span></th>}
+            <th class="p-3">Einheit</th><th class="p-3">Geändert</th><th class="p-3">Frist</th>
+          </tr>
+        </thead>
+        <tbody class="max-sm:block">
+          {einheiten.map((e) => (
+            <tr class="border-b border-gray-100 align-top max-sm:block max-sm:p-3">
+              {waehlbar.length > 0 && (
+                <td class="p-3 max-sm:float-right max-sm:p-0">
+                  {!e.frist && (
+                    <input type="checkbox" class="size-5" form="qs2-ankuendigung" aria-label={`${e.bezeichnung} auswählen`}
+                      data-art={e.demodaten ? "demo" : "echt"} data-klasse={e.featureType} data-einheit={e.einheitId} data-version={e.versionNr} />
+                  )}
+                </td>
+              )}
+              <td class="p-3 max-sm:block max-sm:p-0">
+                <a class="text-blue-700 underline" href={`/qs/2/${e.featureType}/${e.einheitId}`}>{e.bezeichnung}</a>
+                <span class="block text-sm text-gray-700">{e.klasse}, {filter.ort(e.kommune)}</span>
+                {e.demodaten && <span class="inline-block mt-1 mr-1 px-2 py-0.5 rounded text-sm bg-amber-50 text-amber-900">Demodaten</span>}
+                {e.einwaende > 0 && <span class="inline-block mt-1 px-2 py-0.5 rounded text-sm bg-red-50 text-red-800">{e.einwaende === 1 ? "1 offener Einwand" : `${e.einwaende} offene Einwände`}</span>}
+              </td>
+              <td class="p-3 max-sm:block max-sm:p-0">{e.geaendert} von {e.anzahl}<span class="sm:hidden"> geändert</span></td>
+              <td class="p-3 max-sm:block max-sm:p-0">
+                <span data-frist>{fristText(e.frist)}</span>
+                {e.frist?.url?.startsWith("https://") && <a class="block text-sm text-blue-700 underline" href={e.frist.url} target="_blank" rel="noopener noreferrer">Ankündigung</a>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+
+    {waehlbar.length > 0 && (
+      <form id="qs2-ankuendigung" class="mt-8 p-6 bg-white rounded-xl border border-gray-200">
+        <h2 class="font-poppins font-bold text-xl text-gray-900 mb-2">Frist starten</h2>
+        <p class="text-gray-700">Wählen Sie oben die Arbeitseinheiten aus. Echte Daten und Demodaten lassen sich nicht zusammen auswählen.</p>
+        <p class="my-3 flex flex-wrap gap-x-4 gap-y-1">
+          {ARTEN.map((x) => <button type="button" data-alle={x.art} class="text-blue-700 underline cursor-pointer">Alle mit {x.label} auswählen ({x.n})</button>)}
+          <button type="button" data-alle="" class="text-blue-700 underline cursor-pointer">Auswahl aufheben</button>
+        </p>
+        <fieldset data-art="echt" class="my-4 space-y-3" hidden disabled>
+          <p class="text-gray-700">Kündigen Sie die Daten zuerst im Forum der lokalen OSM-Gruppe an. Zwischen Ankündigung und Import müssen mindestens 14 Tage liegen.</p>
+          <label class="block text-sm text-gray-700">Link zur Ankündigung
+            <input type="url" name="url" required maxlength="500" pattern="https://.+" title="Adresse, die mit https:// beginnt" placeholder="https://" class="block w-full border border-gray-400 rounded-md bg-white px-3 py-2 text-base" />
+          </label>
+          <label class="block text-sm text-gray-700">Frist in Tagen
+            <input type="number" name="tage" required min="14" max="366" value="14" class="block w-32 border border-gray-400 rounded-md bg-white px-3 py-2 text-base" />
+          </label>
+        </fieldset>
+        <fieldset data-art="demo" class="my-4 space-y-3" hidden disabled>
+          <p class="text-gray-700">Demodaten werden nirgends angekündigt. Die Dauer der Frist ist frei.</p>
+          <label class="block text-sm text-gray-700">Frist in Minuten
+            <input type="number" name="minuten" required min="1" max="527040" value="60" class="block w-32 border border-gray-400 rounded-md bg-white px-3 py-2 text-base" />
+          </label>
+        </fieldset>
+        <button id="qs2-starten" disabled class="px-4 py-2 rounded-md text-white bg-green-700 hover:bg-green-800 disabled:opacity-45">Frist starten</button>
+        <p id="qs2-erfolg" role="status" class="mt-3 text-green-800 empty:hidden"></p>
+        <p id="qs2-fehler" role="alert" class="mt-3 text-red-800 empty:hidden"></p>
+      </form>
+    )}
+
+    {kartendaten.length > 0 && (
+      <section class="mt-8 p-6 bg-white rounded-xl border border-gray-200" aria-labelledby="qs2-karten">
+        <h2 id="qs2-karten" class="font-poppins font-bold text-xl text-gray-900 mb-2">Kartendaten für uMap</h2>
+        <p class="text-gray-700 mb-3">Tragen Sie die Adresse in uMap an einer Ebene unter „Daten aus der Ferne“ ein, Format GeoJSON. Die Karte zeigt dann immer die Versionen, die gerade in der zweiten Prüfung sind.</p>
+        {kartendaten.map((k) => (
+          <label class="block mb-3 text-sm text-gray-700">{k.titel}
+            <span class="flex gap-2">
+              <input readonly value={k.url} class="min-w-0 flex-1 border border-gray-400 rounded-md bg-gray-50 px-3 py-2" />
+              <button type="button" data-kopieren={k.url} class="px-4 py-2 rounded-md border border-gray-400 bg-white" aria-label={`Adresse für ${k.titel} kopieren`}>Kopieren</button>
+            </span>
+          </label>
+        ))}
+      </section>
+    )}
+  </section>
+</BaseLayout>
+
+<script>
+  import { verbindeListe } from "../../../components/qs/qs2-liste";
+  verbindeListe();
+</script>

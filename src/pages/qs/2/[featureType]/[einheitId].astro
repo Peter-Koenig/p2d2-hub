@@ -1,0 +1,46 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Prüfansicht der zweiten Prüfung (QS-2)
+import Pruefansicht from "../../../../components/qs/Pruefansicht.astro";
+import { ladePruefDaten, qsRechte } from "../../../../lib/qs";
+
+const { status, daten } = await ladePruefDaten(Astro);
+Astro.response.status = status;
+---
+
+<Pruefansicht stufe={2} status={status} daten={daten} liste={qsRechte(Astro).qs2}>
+  <section aria-labelledby="qs2-einwaende-titel">
+    <h2 id="qs2-einwaende-titel" tabindex="-1">Offene Einwände</h2>
+    <p class="ed-klein">Offene Einwände halten die Freigabe auf, auch wenn die Frist abgelaufen ist. Die Beschreibungen sehen alle Angemeldeten.</p>
+    <ul id="qs2-einwaende"></ul>
+    <button type="button" id="qs2-neu" class="ed-link" hidden>Einwand zur ganzen Arbeitseinheit erheben</button>
+    <form id="qs2-einwand" class="qs-mangel" hidden>
+      <label class="ed-feld"><span id="qs2-ziel"></span><textarea id="qs2-text" rows="3" maxlength="500" required placeholder="Was spricht gegen den Import?"></textarea></label>
+      <div class="ed-knoepfe">
+        <button type="button" id="qs2-abbrechen">Abbrechen</button>
+        <button class="ed-haupt">Einwand senden</button>
+      </div>
+    </form>
+  </section>
+
+  <Fragment slot="dialoge">
+    <dialog id="qs2-bestaetigen" class="ed-dialog" aria-labelledby="qs2-bestaetigen-titel">
+      <form method="dialog">
+        <h2 id="qs2-bestaetigen-titel">Einwand bestätigen?</h2>
+        <p id="qs2-bestaetigen-text" class="qs-kommentar"></p>
+        <p>Die Arbeitseinheit geht damit zurück in die Bearbeitung und die Frist endet. Nach der Nachbesserung beginnen beide Prüfungen neu.</p>
+        <div class="ed-knoepfe">
+          <button value="">Abbrechen</button>
+          <button value="ja" class="ed-gefahr">Einwand bestätigen</button>
+        </div>
+      </form>
+    </dialog>
+  </Fragment>
+</Pruefansicht>
+
+<script>
+  import { Qs2App } from "../../../../components/qs/qs2";
+  import { starteAnsicht } from "../../../../components/qs/ansicht";
+  starteAnsicht(Qs2App);
+</script>
