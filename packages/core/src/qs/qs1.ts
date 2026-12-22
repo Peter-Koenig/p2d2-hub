@@ -125,14 +125,16 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
   const { klasse } = await ladeEinheit(k, featureType, einheitId, "offen");
   const [e] = await abfrage(k, `${aufgabenSql(k)} AND e.feature_type = $3 AND e.einheit_id = $4`, [akteur, aufrufer.tokenHash, featureType, einheitId]);
   if (!e) throw new ApiFehler(409, "ZUSTAND_UNZULAESSIG", "Diese Arbeitseinheit wartet nicht auf die erste Prüfung.");
+  const pruefer = aufrufer.person!.berechtigt;
   const [vergleich, maengel] = await Promise.all([ladeVergleich(k, klasse, e), ladeMaengel(k, featureType, einheitId)]);
   return {
     ...vergleich,
     zustand: e.state,
-    darfEntscheiden: aufrufer.person!.berechtigt && !e.eigene,
+    darfEntscheiden: pruefer && !e.eigene,
     eigene: e.eigene,
-    vorbelastet: e.vorbelastet,
-    meldungen: e.meldungen,
+    // Hinweise auf andere Personen sind nur für die Prüfung bestimmt
+    vorbelastet: pruefer && e.vorbelastet,
+    meldungen: pruefer ? e.meldungen : 0,
     gemeldet: e.gemeldet,
     maengel,
     pruefpunkte: pruefpunkte(klasse),

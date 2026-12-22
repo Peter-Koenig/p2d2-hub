@@ -10,6 +10,7 @@
 // entfernen genau diese wieder; Einheiten in Benutzung führen zum Abbruch.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { solveChallenge } from "altcha-lib";
+import { DOMParser } from "@xmldom/xmldom";
 import postgres from "postgres";
 import { PRUEFPUNKTE, ladeEinheit, type Kontext } from "@p2d2/core/sitzungen";
 import { applySessionCookie } from "../../lib/auth/session";
@@ -33,7 +34,7 @@ async function ruf(methode: string, pfad: string, cookie: string | null, body?: 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
-  return { status: r.status, body: text ? JSON.parse(text) : null, headers: r.headers, ms: performance.now() - t };
+  return { status: r.status, body: /json/.test(r.headers.get("content-type") ?? "") ? JSON.parse(text) : text || null, headers: r.headers, ms: performance.now() - t };
 }
 
 async function anmelden(name: string, roles: string[], wpName: string): Promise<string> {
@@ -101,13 +102,15 @@ async function aufraeumen(): Promise<void> {
           await x(`DELETE FROM ${tabelle}_entwurf WHERE session_id = ANY ($1::text::bigint[])`);
         }
         await x("DELETE FROM p2d2_beziehungen_versionen b USING wf_versionen v WHERE v.session_id = ANY ($1::text::bigint[]) AND b.einheit_id = v.einheit_id AND b.version_nr = v.version_nr");
+        await tx.unsafe("SET LOCAL p2d2.testdaten_loeschen = 'on'");
+        await x("DELETE FROM wf_freigaben f USING wf_versionen v WHERE v.session_id = ANY ($1::text::bigint[]) AND f.einheit_id = v.einheit_id AND f.version_nr = v.version_nr");
         await x("DELETE FROM wf_versionen WHERE session_id = ANY ($1::text::bigint[])");
         await x("DELETE FROM wf_protokoll WHERE session_id = ANY ($1::text::bigint[])");
         await x("DELETE FROM wf_sessions WHERE id = ANY ($1::text::bigint[])");
         await tx.unsafe("DELETE FROM wf_sperrvermerke WHERE erfasst_von = $1", [AKTEUR]);
         // Entscheidungen, Meldungen und Fristen der QS hängen an keiner Sitzung
         const einheiten = `{${[rheinkassel, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
-        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by IN ('system:meldungen', 'system:job') AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
+        await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by IN ('system:meldungen', 'system:job', 'system:feed') AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
         for (const e of [rheinkassel, klein, gross].filter(Boolean)) {
           await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei] as any[]);
         }
@@ -613,7 +616,8 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const antworten = [];
       for (const konto of [konten[0], ...konten]) antworten.push((await melde(konto)).body.gesperrt);
       expect(antworten).toEqual([false, false, false, false, true]);
-      expect((await ruf("GET", qs(), konten[0])).body).toMatchObject({ zustand: "gesperrt", gemeldet: true, meldungen: 4 });
+      expect((await ruf("GET", qs(), konten[0])).body).toMatchObject({ zustand: "gesperrt", gemeldet: true, meldungen: 0 });
+      expect((await ruf("GET", qs(), pruefer)).body).toMatchObject({ gemeldet: false, meldungen: 4 });
       expect((await entscheide(pruefer, bestanden(1))).body.error).toBe("ZUSTAND_UNZULAESSIG");
       expect((await entscheide(pruefer, { versionNr: 1, ergebnis: "sperre_aufgehoben" })).body).toEqual({ zustand: "qs1_ausstehend" });
       expect((await entscheide(pruefer, { versionNr: 1, ergebnis: "vandalismus", kommentar: "Werbung" })).body).toEqual({ zustand: "unbearbeitet" });
@@ -745,6 +749,37 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect(await zustand()).toBe("exportbereit");
       expect((await umap()).body.features.some((f: any) => f.id === erste.ids[0])).toBe(false);
       expect((await einwand(osm)).status).toBe(409);
+    });
+
+    it("veröffentlicht die Freigabe im Feed der Kommune", async () => {
+      const [f] = await q("SELECT freigabe_id::int AS id, sha256 FROM wf_freigaben WHERE einheit_id = $1", [klein.id]);
+      const nutzlast = await ruf("GET", `/api/freigaben/${f.id}.geojson`, null);
+      expect(nutzlast.headers.get("content-type")).toContain("application/geo+json");
+      expect(nutzlast.body.features).toHaveLength(klein.anzahl);
+      const objekt = () => nutzlast.body.features.find((x: any) => x.id === erste.ids[0]);
+      expect(objekt().properties).toMatchObject({ grabnummer: "T1", "p2d2:aenderung": "neu" });
+      expect(objekt().properties).toHaveProperty("nachname");
+      expect(objekt().properties).not.toHaveProperty("gkey");
+      const etag = nutzlast.headers.get("etag")!;
+      expect((await ruf("GET", `/api/freigaben/${f.id}.geojson`, null, undefined, { "If-None-Match": `W/${etag}` })).status).toBe(304);
+      expect((await ruf("GET", "/api/freigaben/999999999.geojson", null)).status).toBe(404);
+
+      for (const pfad of ["/feeds/de-K%C3%B6ln.atom", "/feeds/de-K%C3%B6ln/grab.atom"]) {
+        const feed = await ruf("GET", pfad, null);
+        expect(feed.headers.get("content-type")).toContain("application/atom+xml");
+        const doc = new DOMParser().parseFromString(feed.body, "text/xml");
+        const eintrag = Array.from(doc.getElementsByTagName("entry")).find((e) => e.getElementsByTagName("id")[0].textContent!.endsWith(`:freigabe:${f.id}`))!;
+        expect(eintrag.getElementsByTagName("title")[0].textContent).toMatch(/^Demodaten · Gräber · .+ · Version 1$/);
+        const [sued, west, nord, ost] = eintrag.getElementsByTagName("georss:box")[0].textContent!.split(" ").map(Number);
+        expect(sued).toBeGreaterThan(50);
+        expect(west).toBeLessThan(8);
+        expect(nord > sued && ost > west).toBe(true);
+        expect(new URL(eintrag.getElementsByTagName("link")[0].getAttribute("href")!).pathname).toBe(`/api/freigaben/${f.id}.geojson`);
+        expect((await ruf("GET", pfad, null, undefined, { "If-None-Match": feed.headers.get("etag")! })).status).toBe(304);
+      }
+      expect((await ruf("GET", "/feeds/de-K%C3%B6ln/grabflur.atom", null)).body).not.toContain(`:freigabe:${f.id}<`);
+      expect((await ruf("GET", "/feeds/de-Bonn.atom", null)).status).toBe(404);
+      for (const seite of ["0", "x", "999"]) expect((await ruf("GET", `/feeds/de-K%C3%B6ln.atom?seite=${seite}`, null)).status).toBe(404);
     });
 
     it("gibt nach einem bestätigten Einwand zurück in die Bearbeitung", async () => {

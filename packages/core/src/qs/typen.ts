@@ -102,6 +102,7 @@ export interface QsAnsicht extends QsVergleich {
   zustand: "qs1_ausstehend" | "gesperrt";
   darfEntscheiden: boolean;
   eigene: boolean;
+  /** Beides nur mit Prüfrecht, sonst `false` und 0 */
   vorbelastet: boolean;
   meldungen: number;
   /** Die aufrufende Person hat diese Version schon gemeldet */

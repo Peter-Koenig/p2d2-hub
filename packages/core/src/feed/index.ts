@@ -66,7 +66,7 @@ export async function ladeFeed(k: Kontext, { kommune, klasse, seite, basis }: Fe
   const vorher = seite === null ? (gesamt > SEITENGROESSE ? archive : 0) : seite - 1;
   const marke = `tag:${new URL(basis).hostname},2026:p2d2`;
   const teile = [
-    `<id>${xml(`${marke}:feed:${wp_name}${klasse ? `:${klasse}` : ""}`)}</id>`,
+    `<id>${xml(`${marke}:feed:${encodeURIComponent(wp_name)}${klasse ? `:${klasse}` : ""}`)}</id>`,
     `<title>${xml(`${name}: freigegebene Geodaten${klasse ? ` · ${klassen[0].label_mehrzahl}` : ""}`)}</title>`,
     `<subtitle>${xml(`Klassen: ${klassen.map((c) => c.label_mehrzahl).join(", ")}. Beschwerdestelle: ${[...new Set(klassen.map((c) => c.beschwerdestelle))].join("; ")}`)}</subtitle>`,
     `<updated>${zeit(eintraege[0]?.sichtbar_ab ?? klassen.map((c) => c.geaendert_am).sort((a, b) => b - a)[0])}</updated>`,
