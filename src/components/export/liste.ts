@@ -7,8 +7,8 @@ import { rufeApi, SitzungsFehler } from "@p2d2/core/editor";
 import type { ExportErgebnis, ExportHinweis } from "@p2d2/core/export";
 import { zeitpunkt } from "@/lib/editor/texte";
 import { element, hole } from "../editor/dom";
-import { absatz, fehlertext, knopf, kopiere, sperre, stueckweise, zahl } from "../qs/helfer";
-import { osmLink } from "./osm";
+import { absatz, fehlertext, knopf, sperre, stueckweise, zahl } from "../qs/helfer";
+import { osmLink, tagFeld } from "./osm";
 
 /** Laufende Aufrufe und noch nicht gespeicherte Dateien; beides ginge beim Verlassen verloren. */
 const gefaehrdet = new Set<object>();
@@ -64,7 +64,7 @@ function ergebnis(x: ExportErgebnis, name: string): HTMLElement {
   tafel.append(element("h2", { tabindex: "-1" }, `Datei für ${name}`));
 
   if (leer) {
-    tafel.append(absatz("Alle Objekte stehen schon so in OpenStreetMap. Es gibt nichts hochzuladen."));
+    tafel.append(absatz("Alle Objekte stehen schon so in OpenStreetMap. Es gibt nichts hochzuladen. Bitte bestätigen Sie den offenen Export, dann löscht p2d2 sie."));
   } else {
     gefaehrdet.add(x);
     const gestartet = element("p", { role: "status", class: "ed-klein" });
@@ -107,23 +107,16 @@ function ergebnis(x: ExportErgebnis, name: string): HTMLElement {
   }
 
   if (!leer) {
-    const tags = element("textarea", { readonly: "", rows: String(Object.keys(x.changesetTags).length), wrap: "off", "aria-label": "Tags für das Changeset" });
-    tags.value = Object.entries(x.changesetTags).map(([k, w]) => `${k}=${w}`).join("\n");
-    const kopieren = knopf("Tags kopieren", () => void kopiere(kopieren, tags));
-    const reihe = element("div", { class: "ed-knoepfe" });
-    reihe.append(kopieren);
-    const feld = element("div", { class: "ed-feld" });
-    feld.append(tags);
     const schritte = element("ol");
     schritte.append(
       ...[
         "Öffnen Sie die Datei in JOSM und prüfen Sie die Hinweise.",
-        "Tragen Sie die Tags oben beim Changeset ein. p2d2 zeigt sie nur auf dieser Seite.",
+        "Tragen Sie die Tags oben beim Changeset ein.",
         "Laden Sie die Änderungen mit Ihrem Importkonto hoch. p2d2 lädt nichts hoch.",
         "Tragen Sie die Nummer des Changesets beim offenen Export ein.",
       ].map((t) => element("li", {}, t)),
     );
-    tafel.append(element("h3", {}, "Tags für das Changeset"), feld, reihe, element("h3", {}, "So geht es weiter"), schritte);
+    tafel.append(...tagFeld(x.changesetTags), element("h3", {}, "So geht es weiter"), schritte);
   }
   tafel.append(element("a", { href: `/export/${x.exportId}`, class: "ed-link" }, "Zum offenen Export"));
   return tafel;

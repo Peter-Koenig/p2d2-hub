@@ -10,7 +10,7 @@ import { abfrage, tab, type Kontext } from "../sitzungen/sitzung";
 import { quoteIdent } from "../workflow/utils";
 import { xml } from "../xml";
 
-/** Ereignisse je Seite; Archivseiten sind immer voll und ändern sich nicht mehr. */
+/** Ereignisse je Seite; die Einträge einer Archivseite ändern sich nicht mehr. */
 export const SEITENGROESSE = 50;
 
 const zeit = (d: Date | string) => new Date(d).toISOString();
@@ -39,25 +39,27 @@ export async function ladeFeed(k: Kontext, { kommune, klasse, seite, basis }: Fe
   );
   if (klassen.length === 0) throw new ApiFehler(404, "UNBEKANNT", "Für diese Kommune und Klasse gibt es keinen Feed.");
   const { id, wp_name, name } = klassen[0];
-  const exporte = `FROM ${tab(k, "wf_osm_exporte")} o WHERE o.freigabe_id = f.freigabe_id AND o.status = 'bestaetigt'`;
+  const exporte = `FROM ${tab(k, "wf_osm_exporte")} o WHERE o.freigabe_id = f.freigabe_id AND o.changeset IS NOT NULL`;
+  // Zählt auch Klassen mit, deren Freigabe zurückgenommen ist: Sonst rückten andere Einträge auf ältere Seiten
   const auswahl = `FROM ${tab(k, "wf_freigaben")} f
-     JOIN ${tab(k, "wf_veroeffentlichungsfreigaben")} v ON v.kommune_id = f.kommune_id AND v.feature_type = f.feature_type AND v.kommune_frei
-     JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = f.feature_type AND c.aktiv
+     JOIN ${tab(k, "wf_veroeffentlichungsfreigaben")} v ON v.kommune_id = f.kommune_id AND v.feature_type = f.feature_type
+     JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = f.feature_type
      JOIN ${tab(k, "wf_arbeitseinheiten")} e ON e.feature_type = f.feature_type AND e.einheit_id = f.einheit_id
      CROSS JOIN LATERAL (SELECT f.sichtbar_ab AS am UNION SELECT o.entschieden_am ${exporte} AND o.entschieden_am > f.sichtbar_ab) x
     WHERE f.kommune_id = $1 AND ($2::text IS NULL OR f.feature_type = $2::text) AND f.sichtbar_ab IS NOT NULL`;
-  const [{ gesamt }] = await abfrage(k, `SELECT count(*)::int AS gesamt ${auswahl}`, [id, klasse]);
-  const archive = Math.floor(gesamt / SEITENGROESSE);
+  // Eine Transaktion dauert höchstens 30 s. Jüngeres kommt noch nicht ins Archiv, weil sich davor noch etwas einreihen könnte.
+  const [{ gesamt, fest }] = await abfrage(k, `SELECT count(*)::int AS gesamt, (count(*) FILTER (WHERE x.am < now() - interval '1 minute'))::int AS fest ${auswahl}`, [id, klasse]);
+  const archive = Math.floor(fest / SEITENGROESSE);
   if (seite !== null && seite > archive) throw new ApiFehler(404, "SEITE_UNBEKANNT", "Diese Archivseite gibt es nicht.");
   // Archivseiten zählen ab dem ältesten Eintrag, damit neue Ereignisse sie nicht verschieben
   const ab = seite === null ? Math.max(0, gesamt - SEITENGROESSE) : (seite - 1) * SEITENGROESSE;
   const ereignisse = await abfrage(
     k,
     `SELECT * FROM (
-       SELECT f.freigabe_id, f.feature_type, f.version_nr, f.vorherige_id, f.sichtbar_ab, x.am, f.ausdehnung, f.anzahl, v.datenlizenz, v.demodaten, c.label_mehrzahl, e.bezeichnung,
+       SELECT f.freigabe_id, f.feature_type, f.version_nr, f.vorherige_id, f.sichtbar_ab, x.am, f.ausdehnung, f.anzahl, v.datenlizenz, v.demodaten, c.label_mehrzahl, e.bezeichnung, v.kommune_frei AND c.aktiv AS frei,
               (SELECT coalesce(json_agg(o.changeset ORDER BY o.export_id), '[]') ${exporte} AND o.entschieden_am <= x.am) AS changesets
          ${auswahl} ORDER BY x.am, f.freigabe_id OFFSET $3 LIMIT ${SEITENGROESSE}
-     ) y ORDER BY am DESC, freigabe_id DESC`,
+     ) y WHERE frei ORDER BY am DESC, freigabe_id DESC`,
     [id, klasse, ab],
   );
   // Auf einer Seite steht jeder Eintrag einmal, mit seinem jüngsten Stand
@@ -66,7 +68,7 @@ export async function ladeFeed(k: Kontext, { kommune, klasse, seite, basis }: Fe
   const pfad = `${basis}/feeds/${encodeURIComponent(wp_name)}${klasse ? `/${klasse}` : ""}.atom`;
   const seitenlink = (rel: string, n: number) => `<link rel="${rel}" type="application/atom+xml" href="${xml(`${pfad}?seite=${n}`)}"/>`;
   // Die aktuelle Seite überschneidet sich mit der jüngsten Archivseite, so bleibt keine Lücke
-  const vorher = seite === null ? (gesamt > SEITENGROESSE ? archive : 0) : seite - 1;
+  const vorher = seite !== null ? seite - 1 : gesamt > SEITENGROESSE ? archive : 0;
   const marke = `tag:${new URL(basis).hostname},2026:p2d2`;
   const teile = [
     `<id>${xml(`${marke}:feed:${encodeURIComponent(wp_name)}${klasse ? `:${klasse}` : ""}`)}</id>`,

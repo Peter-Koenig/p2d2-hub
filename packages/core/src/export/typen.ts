@@ -7,7 +7,7 @@
 //   POST /api/export/{klasse}/{einheit}             { versionNr } → ExportErgebnis
 //   GET  /api/export/offen/{id}                     → OffenerExport
 //   GET  /api/export/offen/{id}/abgleich?changeset= → ExportAbgleich
-//   POST /api/export/offen/{id}/bestaetigung        ExportBestaetigung → { zustand }
+//   POST /api/export/offen/{id}/bestaetigung        ExportBestaetigung → { zustand, geloescht }
 //   POST /api/export/offen/{id}/verwerfen           → {}
 import type { OsmTyp } from "./osm";
 
@@ -76,6 +76,8 @@ export interface OffenerExport {
   versionNr: number;
   erzeugt: string;
   osmStand: string;
+  /** Vor dem Hochladen in JOSM einzutragen */
+  changesetTags: Record<string, string>;
   objekte: ExportObjekt[];
 }
 
@@ -97,7 +99,8 @@ export interface ExportAbgleich {
 }
 
 export interface ExportBestaetigung {
-  changeset: number;
+  /** Pflicht, sobald ein Objekt übernommen ist; `null`, wenn alles schon vorher in OSM stand */
+  changeset: number | null;
   /** Eine Entscheidung für jedes Objekt mit Status `in_datei` */
   objekte: ExportEntscheidung[];
 }

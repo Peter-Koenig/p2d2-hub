@@ -9,7 +9,7 @@ import { findeKlasse } from "@p2d2/core/klassen";
 import { zeitpunkt, ZUSTAND_TEXT } from "@/lib/editor/texte";
 import { element, frage, hole } from "../editor/dom";
 import { fehlertext, knopf, sperre, stueckweise, zahl } from "../qs/helfer";
-import { osmLink } from "./osm";
+import { osmLink, tagFeld } from "./osm";
 
 const TYPEN = { node: "Punkt (node)", way: "Linie (way)", relation: "Relation" };
 const objekte = (n: number) => (n === 1 ? "1 Objekt" : `${zahl(n)} Objekte`);
@@ -44,6 +44,11 @@ class OffenerExportApp {
     if (typ) this.#typ = typ === "area" ? "way" : typ;
     hole("ex-titel").textContent = `Offener Export: ${x.klasse} ${x.bezeichnung}`;
     hole("ex-angaben").textContent = `${this.d.orte[x.kommune.normalize("NFC")] ?? x.kommune}, Version ${x.versionNr}, Datei erzeugt am ${zeitpunkt(x.erzeugt)}, ${objekte(x.objekte.length - this.#zahlen().identisch)} in der Datei`;
+    // Ohne Datei gibt es kein Changeset
+    const ohneDatei = x.objekte.every((o) => o.status === "identisch");
+    hole("ex-hochladen").hidden = ohneDatei;
+    if (ohneDatei) hole<HTMLSelectElement>("ex-anzeige").value = "alle";
+    hole("ex-tags").append(...tagFeld(x.changesetTags));
     hole("ex-laden").remove();
     hole("ex-bereich").hidden = false;
 
@@ -148,7 +153,7 @@ class OffenerExportApp {
     hole("ex-rest").textContent = n.offen === 1 ? "Das offene Objekt als nicht übernommen eintragen" : `Alle ${zahl(n.offen)} offenen Objekte als nicht übernommen eintragen`;
 
     const nichts = n.offen === 0 && n.uebernommen + n.identisch === 0;
-    const fehlt = [...(this.#changeset() === null ? ["die Nummer des Changesets"] : []), ...(n.offen > 0 ? [`das Ergebnis für ${objekte(n.offen)}`] : [])];
+    const fehlt = [...(n.uebernommen > 0 && this.#changeset() === null ? ["die Nummer des Changesets"] : []), ...(n.offen > 0 ? [`das Ergebnis für ${objekte(n.offen)}`] : [])];
     hole("ex-fehlt").textContent = nichts
       ? "Keines der Objekte ist in OpenStreetMap angekommen. Bitte verwerfen Sie den Export."
       : fehlt.length > 0
@@ -239,19 +244,23 @@ class OffenerExportApp {
   // ---------------------------------------------------------------- Abschließen
 
   async #bestaetige(): Promise<void> {
-    const changeset = this.#changeset();
-    if (changeset === null) return;
     const n = this.#zahlen();
+    const changeset = n.uebernommen > 0 ? this.#changeset() : null;
     const geloescht = n.uebernommen + n.identisch;
     hole("ex-frage-bestaetigen-titel").textContent = `${objekte(geloescht)} endgültig aus p2d2 löschen?`;
-    hole("ex-frage-text").textContent = `Changeset ${changeset}: ${zahl(n.uebernommen)} übernommen${n.identisch > 0 ? `, ${zahl(n.identisch)} schon vorher in OSM` : ""}. ${
+    const teile = [...(changeset ? [`Changeset ${changeset}: ${zahl(n.uebernommen)} übernommen`] : []), ...(n.identisch > 0 ? [`${zahl(n.identisch)} schon vorher in OSM`] : [])];
+    hole("ex-frage-text").textContent = `${teile.join(", ")}. ${
       n.nicht_uebernommen > 0 ? `${objekte(n.nicht_uebernommen)} ohne Übernahme ${n.nicht_uebernommen === 1 ? "bleibt" : "bleiben"} in p2d2.` : ""
     }`;
-    hole("ex-frage-ungeprueft").hidden = this.#abgeglichen === changeset;
+    hole("ex-frage-ungeprueft").hidden = changeset === null || this.#abgeglichen === changeset;
     if ((await frage("ex-frage-bestaetigen")) !== "ja") return;
     const auftrag: ExportBestaetigung = { changeset, objekte: [...this.#ergebnisse.values()] };
-    const r = await this.#schliesse<{ zustand: string }>("/bestaetigung", auftrag);
-    if (r) this.#ende("Export bestätigt", `${objekte(geloescht)} ${geloescht === 1 ? "ist" : "sind"} aus p2d2 gelöscht. Zustand der Arbeitseinheit: ${ZUSTAND_TEXT[r.zustand] ?? r.zustand}.`);
+    const r = await this.#schliesse<{ zustand: string; geloescht: number }>("/bestaetigung", auftrag);
+    if (!r) return;
+    // Der Server prüft jedes Objekt noch einmal in OSM und lässt inzwischen Gesperrtes stehen
+    const bleibt = geloescht - r.geloescht;
+    const mehr = bleibt > 0 ? ` ${objekte(bleibt)} ${bleibt === 1 ? "bleibt" : "bleiben"} in p2d2, weil gesperrt oder nicht mehr in OpenStreetMap.` : "";
+    this.#ende("Export bestätigt", `${objekte(r.geloescht)} ${r.geloescht === 1 ? "ist" : "sind"} aus p2d2 gelöscht.${mehr} Zustand der Arbeitseinheit: ${ZUSTAND_TEXT[r.zustand] ?? r.zustand}.`);
   }
 
   async #verwirf(): Promise<void> {
@@ -264,7 +273,7 @@ class OffenerExportApp {
     try {
       return await this.#sende<T>("POST", pfad, body);
     } catch (e) {
-      if (e instanceof SitzungsFehler && ["ZUSTAND_UNZULAESSIG", "EXPORT_UNBEKANNT"].includes(e.code)) this.#ende("Dieser Export ist nicht mehr offen", "Inzwischen ist darüber entschieden. Ihre Angaben wurden nicht gespeichert.");
+      if (e instanceof SitzungsFehler && ["EXPORT_ENTSCHIEDEN", "EXPORT_UNBEKANNT"].includes(e.code)) this.#ende("Dieser Export ist nicht mehr offen", "Inzwischen ist darüber entschieden. Ihre Angaben wurden nicht gespeichert.");
       else hole("ex-fehler").textContent = fehlertext(e);
       return undefined;
     }

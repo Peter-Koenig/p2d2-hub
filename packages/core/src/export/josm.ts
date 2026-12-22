@@ -3,7 +3,7 @@
 // @p2d2/core — JOSM-Datei aus neuen und geänderten Objekten. Sie löscht nie etwas.
 // https://wiki.openstreetmap.org/wiki/JOSM_file_format
 import { xml } from "../xml";
-import type { OsmKnoten, OsmObjekt, OsmTyp, Position } from "./osm";
+import { istRing, type OsmKnoten, type OsmObjekt, type OsmTyp, type Position } from "./osm";
 
 /** Grenzen der OSM-API je Changeset und je Weg */
 export const MAX_ELEMENTE = 10_000;
@@ -18,15 +18,16 @@ export interface JosmObjekt {
   geometrieAendern: boolean;
 }
 
-/** Der Grund, aus dem ein Objekt von Hand zu übertragen ist, sonst `null` */
-export function vonHand({ geometrie, osm, geometrieAendern, tags }: JosmObjekt): string | null {
+/** Der Grund, aus dem ein Objekt von Hand zu übertragen ist, sonst `null`; `geteilt` wie in `OsmBestand` */
+export function vonHand({ geometrie, osm, geometrieAendern, tags }: JosmObjekt, geteilt: ReadonlyMap<number, number> = new Map()): string | null {
   const ringe = geometrie.type === "Point" ? [] : geometrie.type === "Polygon" ? geometrie.coordinates : geometrie.coordinates.flat();
   if (ringe.some((r) => r.length > MAX_KNOTEN)) return `Ein Umriss hat mehr als ${MAX_KNOTEN} Stützpunkte.`;
   if (Object.values(tags).some((v) => [...v].length > 255)) return "Ein Wert ist länger als 255 Zeichen.";
   if (!osm) return null;
   if (osm.typ === "relation") return "Das vorhandene Objekt in OSM ist eine Relation.";
-  if (osm.typ === "way" && osm.knoten.length === 0) return "Das vorhandene Objekt in OSM ist unvollständig.";
+  if (osm.typ === "way" && !istRing(osm.knoten)) return "Das vorhandene Objekt in OSM ist kein geschlossener Umriss.";
   if (geometrieAendern && (osm.typ === "node") !== (geometrie.type === "Point")) return "Punkt und Fläche passen nicht zusammen.";
+  if (geometrieAendern && osm.typ === "node" && geteilt.has(osm.id)) return "Der vorhandene Punkt in OSM gehört auch zu einem Weg.";
   if (geometrieAendern && ringe.length > 1) return "Die Fläche besteht aus mehreren Umrissen.";
   return null;
 }
@@ -40,31 +41,36 @@ export class JosmDatei {
   readonly #zeilen: Record<OsmTyp, string[]> = { node: [], way: [], relation: [] };
   /** Angelegte und geänderte Elemente; nur sie zählen zum Changeset */
   elemente = 0;
-  /** Stützpunkte vorhandener Wege, die kein Umriss mehr benutzt */
-  frei = 0;
-  readonly #geteilt: ReadonlySet<number>;
+  readonly #geteilt: ReadonlyMap<number, number>;
+  /** Bisherige Stützpunkte mit der Zahl der Wege, die sie in dieser Datei nicht mehr benutzen */
+  readonly #abgelegt = new Map<number, number>();
   /** Neue Stützpunkte nach Lage: Benachbarte Flächen teilen sich ihre Ecken */
   readonly #ecken = new Map<string, number>();
   readonly #geschrieben = new Set<number>();
   /** Einträge des laufenden Objekts, um sie bei Überlänge zurückzunehmen */
-  #seit: { ecken: string[]; geschrieben: number[] } = { ecken: [], geschrieben: [] };
+  #seit: { ecken: string[]; geschrieben: number[]; abgelegt: number[] } = { ecken: [], geschrieben: [], abgelegt: [] };
 
-  constructor(geteilt: ReadonlySet<number>) {
+  constructor(geteilt: ReadonlyMap<number, number>) {
     this.#geteilt = geteilt;
+  }
+
+  /** Anzahl der Stützpunkte vorhandener Wege, die kein Weg mehr benutzt */
+  get frei(): number {
+    return [...this.#abgelegt].filter(([id, n]) => n > 0 && n >= (this.#geteilt.get(id) ?? 1)).length;
   }
 
   /** Nimmt das Objekt auf; `false`: Die Datei würde größer als `max` und bleibt unverändert. */
   fuegeHinzu(o: JosmObjekt, max = MAX_ELEMENTE): boolean {
-    const vorher = { naechste: this.#naechste, zeilen: TYPEN.map((t) => this.#zeilen[t].length), elemente: this.elemente, frei: this.frei };
-    this.#seit = { ecken: [], geschrieben: [] };
+    const vorher = { naechste: this.#naechste, zeilen: TYPEN.map((t) => this.#zeilen[t].length), elemente: this.elemente };
+    this.#seit = { ecken: [], geschrieben: [], abgelegt: [] };
     this.#schreibe(o);
     if (this.elemente <= max) return true;
     this.#naechste = vorher.naechste;
     TYPEN.forEach((t, i) => (this.#zeilen[t].length = vorher.zeilen[i]));
     this.elemente = vorher.elemente;
-    this.frei = vorher.frei;
     for (const e of this.#seit.ecken) this.#ecken.delete(e);
     for (const g of this.#seit.geschrieben) this.#geschrieben.delete(g);
+    for (const a of this.#seit.abgelegt) this.#abgelegt.set(a, this.#abgelegt.get(a)! - 1);
     return false;
   }
 
@@ -138,7 +144,11 @@ export class JosmDatei {
       this.#knoten(n.id, p, {}, n.version, true);
       refs[i] = n.id;
     });
-    this.frei += [...uebrig.values()].filter((n) => !this.#geteilt.has(n.id)).length;
+    for (const n of uebrig.values()) {
+      if (Object.keys(n.tags).length > 0) continue;
+      this.#abgelegt.set(n.id, (this.#abgelegt.get(n.id) ?? 0) + 1);
+      this.#seit.abgelegt.push(n.id);
+    }
     return [...refs, refs[0]] as number[];
   }
 

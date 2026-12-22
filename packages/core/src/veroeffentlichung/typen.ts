@@ -56,6 +56,8 @@ export interface SperrObjekt {
   /** Öffentliche Attribute zur Unterscheidung, z. B. „Name: …“ */
   angaben: string[];
   einheit: string | null;
+  /** z. B. `way/123`: schon übertragen. Der Vermerk wirkt dann nur noch auf p2d2, nicht auf OSM */
+  osm: string | null;
   gesperrt: boolean;
 }
 

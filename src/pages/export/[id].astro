@@ -28,7 +28,7 @@ const daten = { id, orte: Object.fromEntries(kommunen.map((k) => [k.wpName, k.ti
         <div id="ex-bereich" hidden>
           <p id="ex-angaben" class="mb-6"></p>
 
-          <section class="ex-tafel" aria-labelledby="ex-h-changeset">
+          <section id="ex-hochladen" class="ex-tafel" aria-labelledby="ex-h-changeset">
             <h2 id="ex-h-changeset">Changeset</h2>
             <p>JOSM zeigt die Nummer nach dem Hochladen an. p2d2 sucht die Objekte der Datei dann in diesem Changeset.</p>
             <form id="ex-abgleich">
@@ -37,6 +37,7 @@ const daten = { id, orte: Object.fromEntries(kommunen.map((k) => [k.wpName, k.ti
             </form>
             <p id="ex-abgleich-stand" role="status"></p>
             <p id="ex-abgleich-fehler" class="ed-hinweis" role="alert"></p>
+            <div id="ex-tags"></div>
           </section>
 
           <section class="ex-tafel" aria-labelledby="ex-h-objekte">

@@ -131,16 +131,29 @@ export async function aendereFreigabe(k: Kontext, wpName: string, featureType: s
 const LISTE = 500;
 const TREFFER = 50;
 
-/** Abfrage auf Objekte einer Kommune mit ihren öffentlichen Attributen und ihrem Sperrvermerk */
+/**
+ * Abfrage auf Objekte einer Kommune mit ihren öffentlichen Attributen und ihrem Sperrvermerk.
+ * Nach OSM Übertragenes liegt nur noch in den Versionen, steht aber weiter im Feed.
+ */
 function objekteSql(k: Kontext, klasse: FeatureKlasse, bedingung: string, grenze: number): string {
   const oeffentlich = klasse.attribute.filter((a) => a.klasse !== "intern");
-  return `SELECT f.p2d2_uuid::text AS feature, f.${klasse.titel}::text AS titel, e.bezeichnung, s.feature_id IS NOT NULL AS gesperrt, s.attribute, s.grund, s.erfasst_am,
+  const o = klassenObjekte(klasse);
+  const spalten = (t: string) => oeffentlich.map((a) => `${t}.${a.name}`).join(", ");
+  return `SELECT f.p2d2_uuid::text AS feature, f.${klasse.titel}::text AS titel, f.osm, e.bezeichnung, s.feature_id IS NOT NULL AS gesperrt, s.attribute, s.grund, s.erfasst_am,
                  json_build_object(${oeffentlich.map((a) => `'${a.name}', f.${a.name}::text`).join(", ")}) AS werte
-            FROM ${tab(k, klassenObjekte(klasse).tabelle)} f
+            FROM (SELECT t.p2d2_uuid, m.einheit_id, NULL AS osm, ${spalten("t")}
+                    FROM ${tab(k, o.tabelle)} t LEFT JOIN ${tab(k, "wf_einheit_mitglieder")} m ON m.feature_type = '${klasse.featureType}' AND m.feature_id = t.p2d2_uuid
+                   WHERE t.kommune_id = $1
+                  UNION ALL
+                  SELECT z.feature_id, x.einheit_id, z.osm_type || '/' || z.osm_id, ${spalten("v")}
+                    FROM ${tab(k, "wf_osm_exporte")} x
+                    JOIN ${tab(k, "wf_freigaben")} g ON g.freigabe_id = x.freigabe_id AND g.kommune_id = $1
+                    JOIN ${tab(k, "wf_osm_export_objekte")} z ON z.export_id = x.export_id AND z.status IN ('uebernommen', 'identisch')
+                    JOIN ${tab(k, o.versionen)} v ON v.${o.fkSpalte} = z.feature_id AND v.einheit_id = x.einheit_id AND v.version_nr = x.version_nr
+                   WHERE x.feature_type = '${klasse.featureType}' AND x.status = 'bestaetigt') f
             LEFT JOIN ${tab(k, "wf_sperrvermerke")} s ON s.feature_type = '${klasse.featureType}' AND s.feature_id = f.p2d2_uuid
-            LEFT JOIN ${tab(k, "wf_einheit_mitglieder")} m ON m.feature_type = '${klasse.featureType}' AND m.feature_id = f.p2d2_uuid
-            LEFT JOIN ${tab(k, "wf_arbeitseinheiten")} e ON e.feature_type = m.feature_type AND e.einheit_id = m.einheit_id
-           WHERE f.kommune_id = $1 AND ${bedingung} LIMIT ${grenze}`;
+            LEFT JOIN ${tab(k, "wf_arbeitseinheiten")} e ON e.feature_type = '${klasse.featureType}' AND e.einheit_id = f.einheit_id
+           WHERE ${bedingung} LIMIT ${grenze}`;
 }
 
 function alsObjekt(klasse: FeatureKlasse, z: any): SperrObjekt {
@@ -149,6 +162,7 @@ function alsObjekt(klasse: FeatureKlasse, z: any): SperrObjekt {
     titel: z.titel,
     angaben: klasse.attribute.filter((a) => a.name !== klasse.titel && z.werte[a.name]).map((a) => `${a.label}: ${z.werte[a.name]}`),
     einheit: z.bezeichnung,
+    osm: z.osm,
     gesperrt: z.gesperrt,
   };
 }
@@ -173,12 +187,12 @@ export async function sucheObjekte(k: Kontext, wpName: string, featureType: stri
   return zeilen.map((z) => alsObjekt(klasse, z));
 }
 
-async function pruefeObjekt(k: Kontext, wpName: string, featureType: string, feature: string): Promise<FeatureKlasse> {
+async function pruefeObjekt(k: Kontext, wpName: string, featureType: string, feature: string): Promise<{ klasse: FeatureKlasse; kommuneId: number }> {
   const klasse = klasseVon(featureType);
   const { id } = await ladeKommune(k, wpName);
-  const [z] = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(feature) ? await abfrage(k, `SELECT 1 FROM ${tab(k, klassenObjekte(klasse).tabelle)} WHERE p2d2_uuid = $1::uuid AND kommune_id = $2`, [feature, id]) : [];
+  const [z] = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(feature) ? await abfrage(k, objekteSql(k, klasse, "f.p2d2_uuid = $2::uuid", 1), [id, feature]) : [];
   if (!z) throw new ApiFehler(404, "OBJEKT_UNBEKANNT", "Dieses Objekt gibt es in der Kommune nicht.");
-  return klasse;
+  return { klasse, kommuneId: id };
 }
 
 /**
@@ -186,18 +200,22 @@ async function pruefeObjekt(k: Kontext, wpName: string, featureType: string, fea
  * Dessen Nummer kommt zurück, weil das Objekt dann schon in der Datei steht.
  */
 export async function setzeSperrvermerk(k: Kontext, wpName: string, featureType: string, feature: string, akteur: string, body: unknown): Promise<{ offenerExport: number | null }> {
-  const klasse = await pruefeObjekt(k, wpName, featureType, feature);
+  const { klasse, kommuneId } = await pruefeObjekt(k, wpName, featureType, feature);
   const { attribute = null, grund = null } = (body ?? {}) as Record<string, unknown>;
   const erlaubt = klasse.attribute.filter((a) => a.klasse !== "intern").map((a) => a.name);
   if (attribute !== null && !(Array.isArray(attribute) && attribute.length > 0 && attribute.every((a) => erlaubt.includes(a)))) {
     throw fehlt("Bitte das ganze Objekt oder mindestens ein öffentliches Attribut sperren.");
   }
-  await abfrage(
-    k,
-    `INSERT INTO ${tab(k, "wf_sperrvermerke")} (feature_type, feature_id, attribute, grund, erfasst_von) VALUES ($1, $2::uuid, $3::text::text[], $4, $5)
-     ON CONFLICT (feature_type, feature_id) DO UPDATE SET attribute = excluded.attribute, grund = excluded.grund, erfasst_von = excluded.erfasst_von, erfasst_am = now()`,
-    [featureType, feature, attribute === null ? null : `{${[...new Set(attribute as string[])].join(",")}}`, text(grund, "Der Grund"), akteur],
-  );
+  const eintrag = [featureType, feature, attribute === null ? null : `{${[...new Set(attribute as string[])].join(",")}}`, text(grund, "Der Grund"), akteur];
+  await transaktion(k, async (tx) => {
+    // Hält einen Export auf, der gerade entsteht: Er sieht den Vermerk, oder der Vermerk unten den Export
+    await tx.unsafe(`SELECT 1 FROM ${tab(k, "wf_veroeffentlichungsfreigaben")} WHERE kommune_id = $1 AND feature_type = $2 FOR NO KEY UPDATE`, [kommuneId, featureType]);
+    await tx.unsafe(
+      `INSERT INTO ${tab(k, "wf_sperrvermerke")} (feature_type, feature_id, attribute, grund, erfasst_von, erfasst_am) VALUES ($1, $2::uuid, $3::text::text[], $4, $5, clock_timestamp())
+       ON CONFLICT (feature_type, feature_id) DO UPDATE SET attribute = excluded.attribute, grund = excluded.grund, erfasst_von = excluded.erfasst_von, erfasst_am = excluded.erfasst_am`,
+      eintrag,
+    );
+  });
   const [x] = await abfrage(
     k,
     `SELECT x.export_id FROM ${tab(k, "wf_osm_exporte")} x JOIN ${tab(k, "wf_osm_export_objekte")} o USING (export_id) WHERE x.status = 'datei_erzeugt' AND x.feature_type = $1 AND o.feature_id = $2::uuid AND o.status = 'in_datei'`,

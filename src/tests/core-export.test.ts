@@ -44,7 +44,22 @@ describe("OSM lesen", () => {
   it("liest Flächen mit Stützpunkten und erkennt geteilte", () => {
     const b = leseOverpass(weg, TAGS);
     expect(b.objekte.map((o) => [o.typ, o.id, o.geometrie?.type ?? null])).toEqual([["way", 10, "Polygon"], ["relation", 12, null]]);
-    expect([...b.geteilt]).toEqual([2]);
+    expect([...b.geteilt]).toEqual([[2, 2]]);
+  });
+
+  it("liest Relationen und offene Wege als Linien und schützt Punkte, die ein Weg benutzt", () => {
+    const b = leseOverpass(
+      antwort([
+        ...quadrat(10, 5).slice(0, 4).map((p, i) => knoten(i + 1, p, i === 0 ? TAGS : {})),
+        { type: "way", id: 10, version: 1, nodes: [1, 2, 3] },
+        { type: "way", id: 11, version: 1, nodes: [3, 4, 1], tags: TAGS },
+        { type: "relation", id: 12, version: 1, members: [{ type: "way", ref: 10 }, { type: "way", ref: 11 }, { type: "node", ref: 1 }], tags: TAGS },
+      ]),
+      TAGS,
+    );
+    expect(b.objekte.map((o) => [o.typ, o.geometrie?.type, o.geometrie?.coordinates.length])).toEqual([["node", "Point", 2], ["way", "MultiLineString", 1], ["relation", "MultiLineString", 2]]);
+    expect(b.geteilt.get(1)).toBe(2);
+    expect(leseOverpass(antwort([knoten(1, [10, 5], TAGS), { type: "way", id: 10, nodes: [1, 2] }]), TAGS).geteilt.get(1)).toBe(1);
   });
 
   it("lehnt eine abgebrochene Antwort ab", () => {
@@ -59,6 +74,12 @@ describe("OSM lesen", () => {
       <modify><way id="10" version="8"><nd ref="500"/><nd ref="1"/></way></modify><delete><way id="30" version="2"/></delete></osmChange>`);
     expect(objekte.filter((o) => o.typ === "way").map((o) => [o.id, o.version, o.geometrie?.type ?? null])).toEqual([[20, 1, "Polygon"], [10, 8, null]]);
     expect(() => leseOsmChange("<html></html>")).toThrow();
+  });
+
+  it("lässt im selben Changeset wieder Gelöschtes weg", () => {
+    const punkt = (id: number, version: number) => `<node id="${id}" version="${version}" lon="10" lat="5"/>`;
+    const text = `<osmChange><delete>${punkt(1, 2)}</delete><create>${punkt(1, 1)}${punkt(2, 1)}</create><delete>${punkt(3, 2)}</delete><modify>${punkt(3, 3)}</modify></osmChange>`;
+    expect(leseOsmChange(text).map((o) => [o.id, o.version])).toEqual([[2, 1], [3, 3]]);
   });
 });
 
@@ -76,6 +97,11 @@ describe("Zuordnung", () => {
     expect([...ordneZu([m("a", 1), m("b")], [objekt(1)], paare)]).toEqual([["a", { nr: 0, gleich: false }]]);
   });
 
+  it("gibt schon vergebene OSM-Objekte nicht noch einmal her", () => {
+    const paare = [{ id: "a", nr: 0, guete: 1, gleich: true }, { id: "a", nr: 1, guete: 0.9, gleich: false }];
+    expect([...ordneZu([m("a", 1)], [objekt(1), objekt(2)], paare, new Set(["way/1"]))]).toEqual([["a", { nr: 1, gleich: false }]]);
+  });
+
   it("überträgt nur vereinbarte Attribute und verbindet gleiche Tags", () => {
     const grab = findeKlasse("grab")!;
     const werte = { grabnummer: " 12 ", vorname: "Vor", nachname: "Nach", gkey: "geheim", grabart: "x", sterbedatum: "2000-01-01" };
@@ -86,7 +112,7 @@ describe("Zuordnung", () => {
 
 describe("JOSM-Datei", () => {
   it("legt Nachbarflächen mit gemeinsamen Ecken an", () => {
-    const d = new JosmDatei(new Set());
+    const d = new JosmDatei(new Map());
     d.fuegeHinzu(neu({ type: "MultiPolygon", coordinates: [[quadrat(10, 5)]] }, { ...TAGS, ref: 'A & "B" <c>' }));
     d.fuegeHinzu(neu({ type: "MultiPolygon", coordinates: [[quadrat(10.0001, 5)]] }, TAGS));
     const { node, way } = lies(d);
@@ -97,7 +123,7 @@ describe("JOSM-Datei", () => {
   });
 
   it("schreibt mehrteilige Flächen als Relation mit Rollen", () => {
-    const d = new JosmDatei(new Set());
+    const d = new JosmDatei(new Map());
     d.fuegeHinzu(neu({ type: "MultiPolygon", coordinates: [[quadrat(10, 5), quadrat(10.00002, 5.00002, 0.00001)], [quadrat(11, 5)]] }, TAGS));
     expect(lies(d).relation).toMatchObject([{ tags: { type: "multipolygon", ...TAGS } }]);
     expect([...d.alsText().matchAll(/role="(\w+)"/g)].map((x) => x[1])).toEqual(["outer", "inner", "outer"]);
@@ -125,13 +151,28 @@ describe("JOSM-Datei", () => {
     expect(lagen.map(([x, y]) => [x.toFixed(5), y.toFixed(5)])).toEqual(quadrat(10.00001, 5.00001).map(([x, y]) => [x.toFixed(5), y.toFixed(5)]));
     expect(d.alsText()).not.toContain("delete");
 
-    const kleiner = new JosmDatei(new Set());
+    const kleiner = new JosmDatei(new Map());
     kleiner.fuegeHinzu({ geometrie: { type: "Polygon", coordinates: [[[10, 5], [10.0001, 5], [10.0001, 5.0001], [10, 5]]] }, tags: TAGS, osm: objekte[0], geometrieAendern: true });
     expect([lies(kleiner).way[0].refs, kleiner.frei]).toEqual([[1, 2, 3, 1], 1]);
   });
 
+  it("zählt gemeinsame Stützpunkte erst als frei, wenn beide Nachbarn sie nicht mehr benutzen", () => {
+    const e = antwort([
+      ...[[10, 5], [10.0001, 5], [10.0001, 5.0001], [10, 5.0001], [10.0002, 5], [10.0002, 5.0001]].map((p, i) => knoten(i + 1, p as Position)),
+      { type: "way", id: 20, version: 1, nodes: [1, 2, 3, 4, 1], tags: TAGS },
+      { type: "way", id: 21, version: 1, nodes: [2, 5, 6, 3, 2], tags: TAGS },
+    ]);
+    const { objekte, geteilt } = leseOverpass(e, TAGS);
+    const d = new JosmDatei(geteilt);
+    const schiebe = (nr: number, x: number) => d.fuegeHinzu({ geometrie: { type: "Polygon", coordinates: [quadrat(x, 5.00001)] }, tags: TAGS, osm: objekte[nr], geometrieAendern: true });
+    schiebe(0, 10.00001);
+    expect(d.frei).toBe(0);
+    schiebe(1, 10.00011);
+    expect(d.frei).toBe(2);
+  });
+
   it("hält die Größe ein und bleibt nach einer Ablehnung unverändert", () => {
-    const d = new JosmDatei(new Set());
+    const d = new JosmDatei(new Map());
     expect(d.fuegeHinzu(neu({ type: "Polygon", coordinates: [quadrat(10, 5)] }, TAGS), 8)).toBe(true);
     const vorher = d.alsText();
     expect(d.fuegeHinzu(neu({ type: "Polygon", coordinates: [quadrat(10.0001, 5)] }, TAGS), 7)).toBe(false);
@@ -146,6 +187,11 @@ describe("JOSM-Datei", () => {
     expect(vonHand(neu(f))).toBeNull();
     expect(vonHand({ ...neu(f), osm: objekte[0], geometrieAendern: true })).toMatch(/mehreren Umrissen/);
     expect(vonHand({ ...neu(f), osm: objekte[1] })).toMatch(/Relation/);
+    expect(vonHand({ ...neu(f), osm: { ...objekte[0], knoten: objekte[0].knoten.slice(1) } })).toMatch(/geschlossener Umriss/);
+    const punkt: JosmObjekt = { ...neu({ type: "Point", coordinates: [10, 5] }), osm: { typ: "node", id: 1, version: 1, tags: {}, geometrie: { type: "Point", coordinates: [10, 5.00001] }, knoten: [] }, geometrieAendern: true };
+    expect(vonHand(punkt)).toBeNull();
+    expect(vonHand(punkt, new Map([[1, 1]]))).toMatch(/zu einem Weg/);
+    expect(vonHand({ ...punkt, geometrieAendern: false }, new Map([[1, 1]]))).toBeNull();
     expect(vonHand(neu(f, { ref: "x".repeat(256) }))).toMatch(/255/);
     expect(vonHand(neu({ type: "Polygon", coordinates: [Array.from({ length: 2001 }, (_, i): Position => [i / 1e4, 0])] }))).toMatch(/2000/);
   });

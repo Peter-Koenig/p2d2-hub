@@ -33,6 +33,7 @@ const zahl = (n: number) => n.toLocaleString("de-DE");
 <BaseLayout title="OSM-Export | p2d2">
   <section class="w-full max-w-5xl mx-auto px-6 py-10">
     <ListenKopf titel="OSM-Export" text="Arbeitseinheiten, die beide Prüfungen bestanden haben. p2d2 erzeugt eine Datei für JOSM und lädt selbst nichts nach OpenStreetMap hoch: Das übernimmt eine Person mit eigenem Importkonto." filter={filter} stoerung={stoerung} />
+    {hasPermission(getUserSession(Astro.locals).roles, "setOsmRelease") && <p class="mb-6"><a class="text-blue-700 underline" href="/verwaltung/veroeffentlichung">Zustimmung der OSM-Gruppe eintragen</a></p>}
 
     <div id="ex-ergebnisse"></div>
 

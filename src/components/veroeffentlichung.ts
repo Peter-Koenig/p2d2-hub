@@ -5,6 +5,7 @@ import { rufeApi } from "@p2d2/core/editor";
 import type { Freigabe, SperrObjekt, Sperrvermerk } from "@p2d2/core/veroeffentlichung";
 import { zeitpunkt } from "@/lib/editor/texte";
 import { element, frage, hole } from "./editor/dom";
+import { osmLink } from "./export/osm";
 import { absatz, fehlertext, knopf } from "./qs/helfer";
 
 interface Daten {
@@ -72,6 +73,11 @@ export async function verbindeSperrvermerke(): Promise<void> {
     const text = element("div");
     text.append(absatz([o.titel ?? "ohne Bezeichnung", o.einheit].filter(Boolean).join(", "), "font-semibold"));
     for (const t of [o.angaben.join(" · "), ...zusatz].filter(Boolean)) text.append(absatz(t, "text-sm text-gray-700"));
+    if (o.osm) {
+      const p = absatz("Schon in OpenStreetMap: ", "text-sm text-gray-700");
+      p.append(osmLink(...(o.osm.split("/") as [string, string])));
+      text.append(p);
+    }
     const rechts = element("div", { class: "flex gap-2" });
     rechts.append(...knoepfe);
     li.append(text, rechts);
@@ -150,6 +156,7 @@ export async function verbindeSperrvermerke(): Promise<void> {
         grund: String(werte.get("grund")).trim() || null,
       });
       stand(`Der Sperrvermerk für ${o.titel ?? "das Objekt"} gilt ab sofort.`);
+      if (o.osm) fehler("Achtung: Das Objekt steht schon in OpenStreetMap. Dort wirkt der Sperrvermerk nicht.");
       if (offenerExport !== null) fehler(`Achtung: Das Objekt steht schon in der Datei von Export ${offenerExport}. Dieser Export muss verworfen werden, bevor jemand die Datei hochlädt.`);
       hole("sv-treffer").replaceChildren();
       await ladeListe();
