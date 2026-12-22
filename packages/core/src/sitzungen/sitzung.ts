@@ -49,12 +49,12 @@ export const tab = (k: Kontext, name: string) => `${quoteIdent(k.schema)}.${quot
 
 /**
  * Kurze Transaktion mit Grenzen für Sperren und Laufzeit: Lieber sofort 503 als
- * eine Verbindung, die auf eine Sperre wartet.
+ * eine Verbindung, die auf eine Sperre wartet. JIT würde hier nur Zeit kosten.
  */
 export async function transaktion<T>(k: Kontext, fn: (tx: DbClient) => Promise<T>): Promise<T> {
   try {
     return await k.db.begin(async (tx) => {
-      await tx.unsafe("SELECT set_config('lock_timeout', '3s', true), set_config('statement_timeout', '30s', true)");
+      await tx.unsafe("SELECT set_config('lock_timeout', '3s', true), set_config('statement_timeout', '30s', true), set_config('jit', 'off', true)");
       return fn(tx);
     });
   } catch (e) {
@@ -230,6 +230,10 @@ const oeffentlich = (s: Sitzung) => s.klasse.attribute.filter((a) => a.klasse !=
  * Abfrage über alle Mitglieder: Entwurf, sonst Basisversion, sonst Import.
  * Parameter $1 ist die Sitzung. Im offenen Modus gilt für gesperrte Attribute
  * immer der Basiswert; `sichtbar` ist bei ganz gesperrten Features falsch.
+ *
+ * LATERAL mit LIMIT erzwingt den Zugriff je Feature. Bei veralteter Statistik,
+ * etwa nach der ersten Version einer Stage, las der Planer sonst je Feature die
+ * ganze Version: 7 s statt 0,2 s bei 4933 Features.
  */
 export function standSql(k: Kontext, s: Sitzung): string {
   const o = klassenObjekte(s.klasse);
@@ -257,10 +261,10 @@ export function standSql(k: Kontext, s: Sitzung): string {
               FROM ${tab(k, "wf_session_mitglieder")} m
               JOIN ${tab(k, "wf_sessions")} s ON s.id = m.session_id
               JOIN ${tab(k, o.tabelle)} f ON f.p2d2_uuid = m.feature_id
-              LEFT JOIN ${tab(k, o.versionen)} v
-                ON v.${o.fkSpalte} = m.feature_id AND v.einheit_id = s.einheit_id AND v.version_nr = s.basis_version_nr
+              LEFT JOIN LATERAL (SELECT * FROM ${tab(k, o.versionen)} x WHERE x.${o.fkSpalte} = m.feature_id
+                                    AND x.einheit_id = s.einheit_id AND x.version_nr = s.basis_version_nr LIMIT 1) v ON true
              WHERE m.session_id = $1) b
-      LEFT JOIN ${tab(k, o.entwurf)} d ON d.session_id = $1 AND d.feature_id = b.id
+      LEFT JOIN LATERAL (SELECT * FROM ${tab(k, o.entwurf)} x WHERE x.session_id = $1 AND x.feature_id = b.id LIMIT 1) d ON true
       LEFT JOIN ${tab(k, "wf_sperrvermerke")} sv ON sv.feature_type = '${s.klasse.featureType}' AND sv.feature_id = b.id`;
 }
 
