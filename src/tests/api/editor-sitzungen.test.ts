@@ -13,7 +13,7 @@ import { solveChallenge } from "altcha-lib";
 import { DOMParser } from "@xmldom/xmldom";
 import postgres from "postgres";
 import { ERKLAERUNG_FASSUNG } from "@p2d2/core/erklaerung";
-import { PRUEFPUNKTE, ladeEinheit, type Kontext } from "@p2d2/core/sitzungen";
+import { ABSCHLUSSPUNKTE, PRUEFPUNKTE, ladeEinheit, type Kontext } from "@p2d2/core/sitzungen";
 import { applySessionCookie } from "../../lib/auth/session";
 
 vi.mock("astro:env/server", () => ({ SESSION_SECRET: process.env.SESSION_SECRET ?? "x", OIDC_CLIENT_ID: "x" }));
@@ -368,7 +368,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const r = await ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: true, pruefliste: PRUEFLISTE });
       expect(r.body).toEqual({ versionNr: 2, geaendert: 1, zustand: "qs2_ausstehend" });
       const [v] = await q("SELECT v.herkunft_attribute, w.pruefliste FROM p2d2_grabflure_versionen v JOIN wf_versionen w USING (session_id) WHERE v.session_id = $1 AND v.grabflur_id = $2", [id, ungueltig]);
-      expect(v).toEqual({ herkunft_attribute: { geom: "osm" }, pruefliste: PRUEFLISTE });
+      expect(v).toEqual({ herkunft_attribute: { geom: "osm" }, pruefliste: Object.fromEntries(ABSCHLUSSPUNKTE.map((p) => [p, true])) });
       expect((await oeffnen(rheinkassel, verwaltung)).body.error).toBe("ZUSTAND_UNZULAESSIG");
     });
   });
