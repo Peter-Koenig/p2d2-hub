@@ -3,6 +3,7 @@
 // p2d2: Angaben zur Arbeitseinheit für die Editorseite
 import type { Geometry } from "geojson";
 import { findeKlasse, type FeatureKlasse } from "@p2d2/core/klassen";
+import type { QsMangel } from "@p2d2/core/qs";
 import { ApiFehler, fehlerAusDb, tab, type Kontext } from "@p2d2/core/sitzungen";
 
 export interface VersionsKopf {
@@ -29,6 +30,8 @@ export interface EinheitAngaben {
   /** West, Süd, Ost, Nord in EPSG:4326 */
   ausdehnung: [number, number, number, number];
   versionen: VersionsKopf[];
+  /** Offene Mängel der letzten Prüfung */
+  maengel: QsMangel[];
 }
 
 const MAX_VERSIONEN = 50;
@@ -134,6 +137,7 @@ export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType:
         erstellt: new Date(v.created_at).toISOString(),
         geaendert: v.anzahl_geaendert,
       })),
+      maengel: [],
     };
   } catch (e) {
     throw e instanceof ApiFehler ? e : fehlerAusDb(e);

@@ -31,6 +31,9 @@ export const PERMISSIONS: Record<string, string[]> = {
 
   /** Version als publikationsfähig abschliessen (POST …/abschluss) */
   markPublishable: ["verwaltung"],
+
+  /** Erste Prüfung entscheiden, auch Rücksetzen und Entsperren (/api/qs/1/…) */
+  decideQs1: ["qs1_reviewer"],
 };
 
 /**
