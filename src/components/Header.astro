@@ -1,11 +1,13 @@
 ---
-import { hasPermission } from "../config/roles";
 import { getUserSession } from "../lib/auth/session";
+import { qsRechte } from "../lib/qs";
 const userSession = getUserSession(Astro.locals);
 const canShowVerwaltung =
     userSession.isAuthenticated && userSession.roles.includes("verwaltung");
 const canShowOsm =
     userSession.isAuthenticated && userSession.roles.includes("osm");
+
+const { qs1, qs2 } = qsRechte(Astro);
 
 const nav = [
     {
@@ -54,8 +56,8 @@ const nav = [
     ...(canShowVerwaltung
         ? [{ name: "Verwaltung", href: "/verwaltung", key: "verwaltung" }]
         : []),
-    ...(hasPermission(userSession.roles, "decideQs1")
-        ? [{ name: "Prüfung", href: "/qs/1", key: "qs1" }]
+    ...(qs1 || qs2
+        ? [{ name: "Prüfung", href: qs1 ? "/qs/1" : "/qs/2", bereich: "/qs/", key: "qs" }]
         : []),
     ...(canShowOsm ? [{ name: "OSM", href: "/osm", key: "osm" }] : []),
 ];
@@ -65,13 +67,15 @@ const currentPath = Astro.url.pathname;
 // Hilfsfunktion für aktive Links
 function isActive(item: {
     href?: string;
+    /** Weitere Seiten, auf denen der Eintrag aktiv ist */
+    bereich?: string;
     name: string;
     children?: { name: string; href: string }[];
 }) {
     if (!item.href) return false;
     return item.href === "/"
         ? currentPath === "/"
-        : currentPath.startsWith(item.href);
+        : currentPath.startsWith(item.bereich ?? item.href);
 }
 
 // userSession wurde bereits weiter oben definiert

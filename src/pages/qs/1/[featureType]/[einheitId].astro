@@ -1,139 +1,65 @@
 ---
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: Prüfansicht der ersten Prüfung (QS-1); die Daten holt der Browser
-import BaseLayout from "../../../../layouts/BaseLayout.astro";
-import "../../../../styles/editor.css";
-import { findeKlasse } from "@p2d2/core/klassen";
-import type { PruefDaten } from "../../../../components/qs/app";
-import { hasPermission } from "../../../../config/roles";
-import { getUserSession } from "../../../../lib/auth/session";
-import { getAllKommunen } from "../../../../utils/kommune-utils";
+// p2d2: Prüfansicht der ersten Prüfung (QS-1)
+import Pruefansicht from "../../../../components/qs/Pruefansicht.astro";
+import { ladePruefDaten, qsRechte } from "../../../../lib/qs";
 
-const { featureType = "", einheitId = "" } = Astro.params;
-const session = getUserSession(Astro.locals);
-const pruefer = hasPermission(session.roles, "decideQs1");
-const klasse = /^\d{1,9}$/.test(einheitId) ? findeKlasse(featureType) : undefined;
-const daten: PruefDaten | null = klasse && session.isAuthenticated ? {
-  klasse,
-  einheitId: Number(einheitId),
-  kommunen: Object.fromEntries((await getAllKommunen()).map((k) => [k.wpName.normalize("NFC"), { titel: k.title, projektion: k.map?.projection ?? "EPSG:3857" }])),
-} : null;
-if (!daten) Astro.response.status = klasse ? 401 : 404;
+const { status, daten } = await ladePruefDaten(Astro);
+Astro.response.status = status;
 ---
 
-<BaseLayout title="Prüfung | p2d2" showFooter={false}>
-  <header slot="header" class="ed-kopf">
-    <a href="/" class="ed-marke"><img src="/images/logo.svg" alt="" /> p2d2</a>
-    <h1 id="qs-titel">Erste Prüfung</h1>
-    {pruefer && <a href="/qs/1" class="ed-link">Arbeitsliste</a>}
-  </header>
+<Pruefansicht stufe={1} status={status} daten={daten} liste={qsRechte(Astro).qs1}>
+  <form id="qs-entscheidung" hidden>
+    <fieldset id="qs-pruefliste">
+      <legend>Prüfliste</legend>
+      <div id="qs-punkte"></div>
+    </fieldset>
+    <section id="qs-maengel" aria-labelledby="qs-maengel-titel">
+      <h2 id="qs-maengel-titel">Mängel</h2>
+      <p class="ed-klein">Die Beschreibungen sehen alle, die diese Arbeitseinheit bearbeiten.</p>
+      <ul id="qs-maengel-liste"></ul>
+      <button type="button" id="qs-mangel-neu" class="ed-link">Mangel an der ganzen Arbeitseinheit eintragen</button>
+    </section>
+    <label class="ed-feld"><span>Kommentar zur Entscheidung (freiwillig)</span><textarea name="kommentar" maxlength="500" rows="2"></textarea></label>
+  </form>
 
-  {!daten && (
-    <div class="ed-leer">
-      <h1>{klasse ? "Die Prüfansicht ist nur für Angemeldete sichtbar." : "Diese Arbeitseinheit gibt es nicht."}</h1>
-      <p>
-        <a href="/">Zur Startseite</a>
-        {klasse && <>oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>anmelden</a></>}
-      </p>
-    </div>
-  )}
+  <Fragment slot="knoepfe">
+    <button type="button" id="qs-melden" hidden>Spam melden</button>
+    <button type="button" id="qs-vandalismus" class="ed-gefahr" hidden>Vandalismus: Änderungen verwerfen</button>
+    <button type="button" id="qs-sperre" class="ed-haupt" hidden>Sperre aufheben</button>
+    <button type="button" id="qs-mit-maengeln" hidden>Mängel zurückmelden</button>
+    <button type="button" id="qs-bestanden" class="ed-haupt" hidden>Bestanden</button>
+  </Fragment>
 
-  {daten && (
-    <>
-      <div id="qs-laden" class="ed-leer" role="status"><p>Die Änderungen werden geladen …</p></div>
+  <Fragment slot="dialoge">
+    <dialog id="qs-verwerfen" class="ed-dialog" aria-labelledby="qs-verwerfen-titel">
+      <form method="dialog">
+        <h2 id="qs-verwerfen-titel">Änderungen als Vandalismus verwerfen?</h2>
+        <p id="qs-verwerfen-text"></p>
+        <div class="ed-knoepfe">
+          <button value="">Zurück zur Prüfung</button>
+          <button value="ja" class="ed-gefahr">Änderungen verwerfen</button>
+        </div>
+      </form>
+    </dialog>
 
-      <div id="qs-bereich" class="ed-arbeitsbereich qs-bereich" hidden>
-        <div id="qs-karte" class="ed-karte"></div>
-
-        <aside class="ed-seite" aria-label="Angaben zur Prüfung">
-          <div id="qs-angaben"></div>
-
-          <section aria-labelledby="qs-objekte-titel">
-            <h2 id="qs-objekte-titel">Geänderte Objekte</h2>
-            <ul id="qs-liste" class="qs-liste"></ul>
-            <button type="button" id="qs-alles" class="ed-link">Alle in der Karte zeigen</button>
-          </section>
-
-          <form id="qs-entscheidung" hidden>
-            <fieldset id="qs-pruefliste">
-              <legend>Prüfliste</legend>
-              <div id="qs-punkte"></div>
-            </fieldset>
-            <section id="qs-maengel" aria-labelledby="qs-maengel-titel">
-              <h2 id="qs-maengel-titel">Mängel</h2>
-              <p class="ed-klein">Die Beschreibungen sehen alle, die diese Arbeitseinheit bearbeiten.</p>
-              <ul id="qs-maengel-liste"></ul>
-              <button type="button" id="qs-mangel-neu" class="ed-link">Mangel an der ganzen Arbeitseinheit eintragen</button>
-            </section>
-            <label class="ed-feld"><span>Kommentar zur Entscheidung (freiwillig)</span><textarea name="kommentar" maxlength="500" rows="2"></textarea></label>
-          </form>
-
-          <div class="ed-optionen">
-            <label class="ed-feld"><span>Hintergrund</span><select id="qs-hintergrund"></select></label>
-            <ul class="qs-legende ed-klein">
-              <li data-art="neu">neuer Stand</li>
-              <li data-art="alt">bisheriger Stand</li>
-              <li data-art="umgebung">unverändert</li>
-              <li data-art="grenze">Grenze der Arbeitseinheit</li>
-            </ul>
-          </div>
-        </aside>
-
-        <footer class="ed-fuss">
-          <p id="qs-stand" class="qs-stand"></p>
-          <p id="qs-meldung" class="qs-meldung" role="alert"></p>
-          <button type="button" id="qs-melden" hidden>Spam melden</button>
-          <button type="button" id="qs-vandalismus" class="ed-gefahr" hidden>Vandalismus: Änderungen verwerfen</button>
-          <button type="button" id="qs-sperre" class="ed-haupt" hidden>Sperre aufheben</button>
-          <button type="button" id="qs-mit-maengeln" hidden>Mängel zurückmelden</button>
-          <button type="button" id="qs-bestanden" class="ed-haupt" hidden>Bestanden</button>
-        </footer>
-
-        <dialog id="qs-verwerfen" class="ed-dialog" aria-labelledby="qs-verwerfen-titel">
-          <form method="dialog">
-            <h2 id="qs-verwerfen-titel">Änderungen als Vandalismus verwerfen?</h2>
-            <p id="qs-verwerfen-text"></p>
-            <div class="ed-knoepfe">
-              <button value="">Zurück zur Prüfung</button>
-              <button value="ja" class="ed-gefahr">Änderungen verwerfen</button>
-            </div>
-          </form>
-        </dialog>
-
-        <dialog id="qs-spam" class="ed-dialog" aria-labelledby="qs-spam-titel">
-          <form method="dialog">
-            <h2 id="qs-spam-titel">Spam melden</h2>
-            <p>Melden Sie sinnlose, beleidigende oder werbliche Änderungen. Die Prüfung sieht Ihre Meldung.</p>
-            <label class="ed-feld"><span>Grund (freiwillig)</span><textarea name="grund" maxlength="500" rows="2"></textarea></label>
-            <div class="ed-knoepfe">
-              <button value="">Abbrechen</button>
-              <button value="ja" class="ed-haupt">Melden</button>
-            </div>
-          </form>
-        </dialog>
-
-        <dialog id="qs-ende" class="ed-dialog" aria-labelledby="qs-ende-titel">
-          <h2 id="qs-ende-titel"></h2>
-          <p id="qs-ende-text"></p>
-          <div class="ed-knoepfe">
-            <a id="qs-neu-laden" href="">Ansicht neu laden</a>
-            <a href={pruefer ? "/qs/1" : "/"} class="ed-haupt">{pruefer ? "Zur Arbeitsliste" : "Zur Startseite"}</a>
-          </div>
-        </dialog>
-      </div>
-      <script type="application/json" id="qs-daten" set:html={JSON.stringify(daten).replaceAll("<", "\\u003c")} />
-    </>
-  )}
-</BaseLayout>
+    <dialog id="qs-spam" class="ed-dialog" aria-labelledby="qs-spam-titel">
+      <form method="dialog">
+        <h2 id="qs-spam-titel">Spam melden</h2>
+        <p>Melden Sie sinnlose, beleidigende oder werbliche Änderungen. Die Prüfung sieht Ihre Meldung.</p>
+        <label class="ed-feld"><span>Grund (freiwillig)</span><textarea name="grund" maxlength="500" rows="2"></textarea></label>
+        <div class="ed-knoepfe">
+          <button value="">Abbrechen</button>
+          <button value="ja" class="ed-haupt">Melden</button>
+        </div>
+      </form>
+    </dialog>
+  </Fragment>
+</Pruefansicht>
 
 <script>
-  import { PruefApp } from "../../../../components/qs/app";
-  const daten = document.getElementById("qs-daten");
-  if (daten) {
-    document.getElementById("qs-ende")!.addEventListener("cancel", (e) => e.preventDefault());
-    const app = new PruefApp(JSON.parse(daten.textContent!));
-    if (import.meta.env.DEV) Object.assign(window, { p2d2Pruefung: app });
-    void app.starte();
-  }
+  import { Qs1App } from "../../../../components/qs/qs1";
+  import { starteAnsicht } from "../../../../components/qs/ansicht";
+  starteAnsicht(Qs1App);
 </script>

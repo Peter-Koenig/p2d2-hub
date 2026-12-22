@@ -1,0 +1,85 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Gerüst der Prüfansicht beider Stufen; die Daten holt der Browser
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/editor.css";
+import type { PruefDaten } from "./ansicht";
+
+interface Props {
+  stufe: 1 | 2;
+  status: 200 | 401 | 404;
+  daten: PruefDaten | null;
+  /** Darf die Person die Liste dieser Stufe sehen? */
+  liste: boolean;
+}
+const { stufe, status, daten, liste } = Astro.props;
+---
+
+<BaseLayout title="Prüfung | p2d2" showFooter={false}>
+  <header slot="header" class="ed-kopf">
+    <a href="/" class="ed-marke"><img src="/images/logo.svg" alt="" /> p2d2</a>
+    <h1 id="qs-titel">{stufe === 1 ? "Erste" : "Zweite"} Prüfung</h1>
+    {liste && <a href={`/qs/${stufe}`} class="ed-link">Arbeitsliste</a>}
+  </header>
+
+  {!daten && (
+    <div class="ed-leer">
+      <h1>{status === 401 ? "Die Prüfansicht ist nur für Angemeldete sichtbar." : "Diese Arbeitseinheit gibt es nicht."}</h1>
+      <p>
+        <a href="/">Zur Startseite</a>
+        {status === 401 && <>oder <a href={`/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname)}`}>anmelden</a></>}
+      </p>
+    </div>
+  )}
+
+  {daten && (
+    <>
+      <div id="qs-laden" class="ed-leer" role="status"><p>Die Änderungen werden geladen …</p></div>
+
+      <div id="qs-bereich" class="ed-arbeitsbereich qs-bereich" hidden>
+        <div id="qs-karte" class="ed-karte"></div>
+
+        <aside class="ed-seite" aria-label="Angaben zur Prüfung">
+          <div id="qs-angaben"></div>
+
+          <section aria-labelledby="qs-objekte-titel">
+            <h2 id="qs-objekte-titel">Geänderte Objekte</h2>
+            <ul id="qs-liste" class="qs-liste"></ul>
+            <button type="button" id="qs-alles" class="ed-link">Alle in der Karte zeigen</button>
+          </section>
+
+          <slot />
+
+          <div class="ed-optionen">
+            <label class="ed-feld"><span>Hintergrund</span><select id="qs-hintergrund"></select></label>
+            <ul class="qs-legende ed-klein">
+              <li data-art="neu">neuer Stand</li>
+              <li data-art="alt">bisheriger Stand</li>
+              <li data-art="umgebung">unverändert</li>
+              <li data-art="grenze">Grenze der Arbeitseinheit</li>
+            </ul>
+          </div>
+        </aside>
+
+        <footer class="ed-fuss">
+          <p id="qs-stand" class="qs-stand" role="status"></p>
+          <p id="qs-meldung" class="qs-meldung" role="alert"></p>
+          <slot name="knoepfe" />
+        </footer>
+
+        <slot name="dialoge" />
+
+        <dialog id="qs-ende" class="ed-dialog" aria-labelledby="qs-ende-titel">
+          <h2 id="qs-ende-titel"></h2>
+          <p id="qs-ende-text"></p>
+          <div class="ed-knoepfe">
+            <a id="qs-neu-laden" href="">Ansicht neu laden</a>
+            <a href={liste ? `/qs/${stufe}` : "/"} class="ed-haupt">{liste ? "Zur Arbeitsliste" : "Zur Startseite"}</a>
+          </div>
+        </dialog>
+      </div>
+      <script type="application/json" id="qs-daten" set:html={JSON.stringify(daten).replaceAll("<", "\\u003c")} />
+    </>
+  )}
+</BaseLayout>

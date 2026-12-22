@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: Bezeichnungen der Zustände und Prüfpunkte einer Arbeitseinheit
-import type { Pruefpunkt } from "@p2d2/core/qs";
+// p2d2: Bezeichnungen der Zustände und Prüfpunkte einer Arbeitseinheit, Zeitangaben
+import type { Pruefpunkt, Qs2Frist } from "@p2d2/core/qs";
 
 export const ZUSTAND_TEXT: Record<string, string> = {
   unbearbeitet: "noch nicht bearbeitet",
@@ -23,3 +23,16 @@ export const PRUEFPUNKT_TEXT: Record<Pruefpunkt, { kurz: string; frage: string }
   vollstaendig: { kurz: "Unvollständig oder überlappend", frage: "Sind die geänderten Objekte vollständig und überlappen sie sich nicht?" },
   attribute: { kurz: "Angaben nicht plausibel", frage: "Sind die Werte plausibel, ohne unzulässige Inhalte in Freitextfeldern?" },
 };
+
+export const zeitpunkt = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
+
+const relativ = new Intl.RelativeTimeFormat("de");
+/** „in 13 Tagen“, „vor 5 Stunden“ */
+export function abstand(iso: string): string {
+  const minuten = (Date.parse(iso) - Date.now()) / 60_000;
+  if (Math.abs(minuten) < 60) return relativ.format(Math.ceil(minuten) || -1, "minute");
+  return Math.abs(minuten) < 48 * 60 ? relativ.format(Math.trunc(minuten / 60), "hour") : relativ.format(Math.trunc(minuten / 1440), "day");
+}
+
+export const fristText = (frist: Qs2Frist | null) =>
+  !frist ? "noch nicht angekündigt" : `${Date.parse(frist.endet) > Date.now() ? "endet" : "abgelaufen"} am ${zeitpunkt(frist.endet)} (${abstand(frist.endet)})`;
