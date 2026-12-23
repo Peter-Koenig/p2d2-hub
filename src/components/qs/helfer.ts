@@ -43,6 +43,11 @@ export async function kopiere(knopf: HTMLButtonElement, feld: HTMLInputElement |
   }
 }
 
+/** Knöpfe mit `data-kopieren`: kopieren das Feld daneben. */
+export function verbindeKopieren(): void {
+  for (const k of document.querySelectorAll<HTMLButtonElement>("[data-kopieren]")) k.addEventListener("click", () => void kopiere(k, k.parentElement!.querySelector("input")!));
+}
+
 /** Zeichnet lange Listen abschnittsweise; mehr kommt auf Knopfdruck. */
 export function stueckweise<T>(liste: HTMLElement, eintraege: readonly T[], zeile: (t: T) => HTMLElement, schritt = 50): void {
   let n = 0;

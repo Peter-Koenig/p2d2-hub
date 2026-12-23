@@ -144,7 +144,7 @@ export class Qs1App extends PruefAnsicht<QsAnsicht> {
     const r = await this.sende<{ zustand: string }>("/entscheidung", auftrag);
     if (!r) return;
     const text = {
-      bestanden: "Die erste Prüfung ist bestanden.",
+      bestanden: "Die erste Prüfung ist bestanden. Wenn die Kommune zugestimmt hat, stehen die Daten jetzt im Feed und in den Kartendaten für uMap.",
       maengel: "Die Mängel sind gespeichert. Sie stehen beim nächsten Öffnen im Editor.",
       vandalismus: "Die Änderungen sind verworfen.",
       sperre_aufgehoben: "Die Sperre ist aufgehoben.",

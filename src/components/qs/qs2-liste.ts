@@ -5,10 +5,10 @@ import { rufeApi } from "@p2d2/core/editor";
 import type { Qs2Ankuendigung } from "@p2d2/core/qs";
 import { fristText, zeitpunkt } from "@/lib/editor/texte";
 import { hole } from "../editor/dom";
-import { fehlertext, kopiere } from "./helfer";
+import { fehlertext, verbindeKopieren } from "./helfer";
 
 export function verbindeListe(): void {
-  for (const k of document.querySelectorAll<HTMLButtonElement>("[data-kopieren]")) k.addEventListener("click", () => void kopiere(k, k.parentElement!.querySelector("input")!));
+  verbindeKopieren();
   const form = document.getElementById("qs2-ankuendigung") as HTMLFormElement | null;
   if (!form) return;
   const felder = [...document.querySelectorAll<HTMLInputElement>('input[form="qs2-ankuendigung"]')];

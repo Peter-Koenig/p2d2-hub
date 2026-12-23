@@ -732,6 +732,8 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const r = await ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr: 1, ergebnis: "bestanden", checkliste: PRUEFLISTE });
       expect(r.body).toEqual({ zustand: "qs2_ausstehend" });
     };
+    const imFeed = () => q("SELECT version_nr, anlass FROM wf_freigaben WHERE einheit_id = $1 AND sichtbar_ab IS NOT NULL ORDER BY version_nr", [klein.id]);
+    const aufKarte = async () => (await umap()).body.features.some((f: any) => f.id === erste.ids[0]);
     beforeAll(async () => {
       exportAdmin = await anmelden("export", ["export_admin"], "de-Bonn");
       osm = await anmelden("osm", ["osm"], "de-Bonn");
@@ -740,12 +742,13 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     });
     afterAll(aufraeumen);
 
-    it("liefert der Karte öffentlich nur Versionen in der QS-2, ohne interne Attribute", async () => {
+    it("veröffentlicht mit der bestandenen ersten Prüfung im Feed und in den Kartendaten, ohne interne Attribute", async () => {
+      expect(await imFeed()).toEqual([{ version_nr: 1, anlass: "erste_pruefung" }]);
       const r = await umap();
       expect(r.status).toBe(200);
       expect(r.headers.get("content-type")).toContain("application/geo+json");
       expect(r.headers.get("access-control-allow-origin")).toBe("*");
-      const [andere] = await q("SELECT count(*)::int AS n FROM wf_einheit_mitglieder m JOIN wf_arbeitseinheiten e USING (feature_type, einheit_id) WHERE e.feature_type = 'grab' AND e.state = 'qs2_ausstehend' AND e.einheit_id <> $1", [klein.id]);
+      const [andere] = await q("SELECT count(*)::int AS n FROM wf_einheit_mitglieder m JOIN wf_arbeitseinheiten e USING (feature_type, einheit_id) WHERE e.feature_type = 'grab' AND (e.state = 'qs2_ausstehend' OR e.freigegeben_version_nr IS NOT NULL) AND e.einheit_id <> $1", [klein.id]);
       expect(r.body.features).toHaveLength(klein.anzahl + andere.n);
       const f = r.body.features.find((x: any) => x.id === erste.ids[0]);
       expect(f.properties).toMatchObject({ grabnummer: "T1", name: expect.stringContaining("T1") });
@@ -818,7 +821,8 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
 
       expect((await job()).body.freigegeben).toBeGreaterThanOrEqual(1);
       expect(await zustand()).toBe("exportbereit");
-      expect((await umap()).body.features.some((f: any) => f.id === erste.ids[0])).toBe(false);
+      expect(await aufKarte()).toBe(true);
+      expect(await imFeed()).toHaveLength(1);
       expect((await einwand(osm)).status).toBe(409);
     });
 
@@ -865,6 +869,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       await kuendigeAn(exportAdmin);
       const { id } = (await einwand(osm, { feature: erste.ids[1] })).body;
       expect((await entscheide(pruefer, id, true)).body).toEqual({ zustand: "qs2_abgelehnt" });
+      expect(await aufKarte()).toBe(false);
       await fristVorbei();
       await job();
       expect(await zustand()).toBe("qs2_abgelehnt");
@@ -875,6 +880,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect((await ruf("GET", `/api/qs/1/grab/${klein.id}`, pruefer)).body.maengel).toMatchObject([{ feature: erste.ids[1], punkt: null, beschreibung: "Liegt falsch" }]);
       await ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr: 2, ergebnis: "bestanden", checkliste: PRUEFLISTE });
       expect((await ruf("GET", qs2(), osm)).body).toMatchObject({ versionNr: 2, frist: null, einwaende: [] });
+      expect(await imFeed()).toMatchObject([{ version_nr: 1 }, { version_nr: 2 }]);
     });
   });
 

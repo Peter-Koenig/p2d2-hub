@@ -219,14 +219,16 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
     }
     // F2 galt als schon vorhanden, ist in OSM aber inzwischen gelöscht
     osm.heute = { "way/2": { visible: false }, "way/3": sector, "way/4": sector, "way/71": sector };
-    expect((await feed()).eintraege).toEqual([]);
+    // Im Feed steht die Version schon seit der Prüfung, noch ohne Changeset
+    const geprueft = (await feed()).eintraege;
+    expect(geprueft).toMatchObject([{ changesets: [] }]);
     expect(await vorhanden()).toBe("F1,F2,F3,F4,F5,F6,F8,F9");
 
     expect(await bestaetigeExport(k, osm.zugang, AKTEUR, x.exportId, { changeset: 77, objekte })).toEqual({ zustand: "exportbereit", geloescht: 3 });
     expect(await vorhanden()).toBe("F2,F5,F6,F8,F9");
     expect((await ladeExportEinheiten(k, { kommune: KOMMUNE, klasse: "grabflur" }))[0]).toMatchObject({ anzahl: 5, gesperrt: 1, changesets: [77] });
     const { eintraege } = await feed();
-    expect(eintraege).toMatchObject([{ changesets: [77], summary: expect.stringContaining("Changeset 77") }]);
+    expect(eintraege).toMatchObject([{ id: geprueft[0].id, published: geprueft[0].published, changesets: [77], summary: expect.stringContaining("Changeset 77") }]);
     expect(JSON.parse(await ladeFreigabe(k, Number(eintraege[0].id.split(":").at(-1)))).features).toHaveLength(7);
   });
 
@@ -317,7 +319,7 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
   });
 
   it("erfüllt die Pflichten von RFC 4287 und hält Archivseiten fest (RFC 5005)", async () => {
-    // 120 erfundene Einträge an derselben Einheit; mit dem erneut erschienenen sind es 122 Ereignisse
+    // 120 erfundene Einträge an derselben Einheit; mit den beiden Exporten des ersten sind es 123 Ereignisse
     const n = 120;
     await q("INSERT INTO wf_versionen SELECT feature_type, einheit_id, version_nr + i, version_nr + i - 1, NULL, herkunft, publikationsfaehig, anzahl, 0, pruefliste, akteur, kommentar, now() FROM wf_versionen, generate_series(1, $2::int) i WHERE feature_type = 'grabflur' AND einheit_id = $1", [(await einheit("grabflur")).einheit_id, n]);
     const fuege = (von: number, bis: number) =>
@@ -329,8 +331,8 @@ describe.skipIf(!P2D2_TEST_URL)("OSM-Export und Feed an einer erfundenen Kommune
       );
     await fuege(1, n - 30);
     const seite1 = (await feed(1)).text;
-    // Zwei der Ereignisse gehören zum selben Eintrag, er steht nur einmal da
-    expect((await feed()).eintraege).toHaveLength(SEITENGROESSE - 1);
+    // Drei der Ereignisse gehören zum selben Eintrag, er steht nur einmal da
+    expect((await feed()).eintraege).toHaveLength(SEITENGROESSE - 2);
     await fuege(n - 29, n);
     expect((await feed(1)).text).toBe(seite1);
     expect(await fehler(feed(3))).toEqual([404, "SEITE_UNBEKANNT"]);

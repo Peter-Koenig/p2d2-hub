@@ -6,7 +6,7 @@ import type { Freigabe, SperrObjekt, Sperrvermerk } from "@p2d2/core/veroeffentl
 import { zeitpunkt } from "@/lib/editor/texte";
 import { element, frage, hole } from "./editor/dom";
 import { osmLink } from "./export/osm";
-import { absatz, fehlertext, knopf } from "./qs/helfer";
+import { absatz, fehlertext, knopf, verbindeKopieren } from "./qs/helfer";
 
 interface Daten {
   kommune: string;
@@ -15,6 +15,7 @@ interface Daten {
 const lies = (): Daten => JSON.parse(hole("vf-daten").textContent!);
 
 export function verbindeFreigaben(): void {
+  verbindeKopieren();
   const { kommune } = lies();
   const aendere = (artikel: HTMLElement, teil: object) =>
     rufeApi<Freigabe>("PUT", `/api/veroeffentlichung/${encodeURIComponent(kommune)}/${artikel.dataset.klasse}`, { stand: artikel.dataset.stand || null, ...teil });

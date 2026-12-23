@@ -132,7 +132,7 @@ export interface QsEntscheidung {
 //   GET  /api/qs/2/{klasse}/{einheit}                    → Qs2Ansicht
 //   POST /api/qs/2/{klasse}/{einheit}/einwand            { versionNr, feature, beschreibung } → { id }
 //   POST /api/qs/2/{klasse}/{einheit}/einwand/{id}       { bestaetigt } → { zustand }
-//   GET  /api/umap/{kommune}/{klasse}.geojson            öffentlich: Versionen in der QS-2
+//   GET  /api/umap/{kommune}/{klasse}.geojson            öffentlich: Versionen ab der bestandenen QS-1
 //
 // Beide Stufen, mit Prüfrecht der ersten:
 //   POST /api/qs/{stufe}/{klasse}/{einheit}/oeffnen      { versionNr } → { zustand }
