@@ -156,6 +156,7 @@ describe("addons/p2d2Selector: Isolation", () => {
     expect(importsOf(stripAll(read(join(DIR, "js/runtime.js")))).sort()).toEqual([
       "./debug.js",
       "./fit.js",
+      "./konto.js",
       "ol/format/GeoJSON.js",
       "ol/proj.js",
     ]);
