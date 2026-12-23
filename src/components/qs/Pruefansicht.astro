@@ -65,10 +65,25 @@ const { stufe, status, daten, liste } = Astro.props;
         <footer class="ed-fuss">
           <p id="qs-stand" class="qs-stand" role="status"></p>
           <p id="qs-meldung" class="qs-meldung" role="alert"></p>
+          <button type="button" id="qs-oeffnen" hidden>Wieder zur Bearbeitung öffnen</button>
           <slot name="knoepfe" />
         </footer>
 
         <slot name="dialoge" />
+
+        <dialog id="qs-oeffnen-frage" class="ed-dialog" aria-labelledby="qs-oeffnen-titel">
+          <form method="dialog">
+            <h2 id="qs-oeffnen-titel">Wieder zur Bearbeitung öffnen?</h2>
+            <p>
+              Diese Prüfung endet ohne Ergebnis{stufe === 2 && ", auch eine laufende Frist"}. Die Änderungen bleiben erhalten.
+              Nach der nächsten Fertigmeldung beginnt die Prüfung von vorn.
+            </p>
+            <div class="ed-knoepfe">
+              <button value="">Abbrechen</button>
+              <button value="ja" class="ed-haupt">Öffnen</button>
+            </div>
+          </form>
+        </dialog>
 
         <dialog id="qs-ende" class="ed-dialog" aria-labelledby="qs-ende-titel">
           <h2 id="qs-ende-titel"></h2>

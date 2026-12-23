@@ -101,6 +101,8 @@ export interface QsVergleich {
 export interface QsAnsicht extends QsVergleich {
   zustand: "qs1_ausstehend" | "gesperrt";
   darfEntscheiden: boolean;
+  /** Mit Prüfrecht, auch beim eigenen Beitrag */
+  darfOeffnen: boolean;
   eigene: boolean;
   /** Beides nur mit Prüfrecht, sonst `false` und 0 */
   vorbelastet: boolean;
@@ -131,6 +133,9 @@ export interface QsEntscheidung {
 //   POST /api/qs/2/{klasse}/{einheit}/einwand            { versionNr, feature, beschreibung } → { id }
 //   POST /api/qs/2/{klasse}/{einheit}/einwand/{id}       { bestaetigt } → { zustand }
 //   GET  /api/umap/{kommune}/{klasse}.geojson            öffentlich: Versionen in der QS-2
+//
+// Beide Stufen, mit Prüfrecht der ersten:
+//   POST /api/qs/{stufe}/{klasse}/{einheit}/oeffnen      { versionNr } → { zustand }
 
 export interface Qs2Frist {
   beginnt: string;
@@ -170,6 +175,8 @@ export interface Qs2Ansicht extends QsVergleich {
   einwaende: Qs2Einwand[];
   darfMelden: boolean;
   darfEntscheiden: boolean;
+  /** Mit Prüfrecht der ersten Stufe */
+  darfOeffnen: boolean;
 }
 
 export interface Qs2Ankuendigung {

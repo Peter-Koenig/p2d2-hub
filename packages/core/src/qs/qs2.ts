@@ -124,6 +124,7 @@ export async function ladeQs2Ansicht(k: Kontext, aufrufer: Qs2Aufrufer, featureT
     einwaende: einwaende.map((z) => ({ id: Number(z.id), feature: z.feature_id, beschreibung: z.beschreibung, gemeldetAm: new Date(z.gemeldet_am).toISOString() })),
     darfMelden: aufrufer.darfMelden,
     darfEntscheiden: entscheidetFuer(aufrufer, e.wp_name),
+    darfOeffnen: aufrufer.entscheidetFuer === "alle",
   };
 }
 

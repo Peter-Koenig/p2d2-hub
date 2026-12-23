@@ -15,7 +15,7 @@ describe("menuesFuer", () => {
   it("zeigt nur die Menüs der eigenen Gruppen", () => {
     expect(pfade("verwaltung")).toEqual([["Verwaltung", ["/verwaltung", "/verwaltung/kategorien"]]]);
     expect(pfade("osm")).toEqual([["OSM", ["/osm", "/qs/2"]]]);
-    expect(pfade("osm", "qs1_reviewer", "qs2_reviewer", "export_admin")).toEqual([["OSM", ["/osm", "/qs/1", "/qs/2", "/export"]]]);
+    expect(pfade("osm", "qs1_reviewer", "qs2_reviewer", "export_admin")).toEqual([["OSM", ["/osm", "/qs/1", "/qs/2", "/verwaltung/veroeffentlichung", "/export"]]]);
     expect(pfade("osm", "verwaltung").map(([name]) => name)).toEqual(["Verwaltung", "OSM"]);
   });
 
@@ -37,7 +37,7 @@ describe("menuesFuer", () => {
   });
 
   it("zeigt Prüfung und Export nur, wenn die Seite sie auch erlaubt", () => {
-    const recht: Record<string, string[]> = { "/qs/1": ["decideQs1"], "/qs/2": ["reportQs2Defect", "decideQs2Defect", "startQs2Period"], "/export": ["exportOsm"] };
+    const recht: Record<string, string[]> = { "/qs/1": ["decideQs1"], "/qs/2": ["reportQs2Defect", "decideQs2Defect", "startQs2Period"], "/export": ["exportOsm"], "/verwaltung/veroeffentlichung": ["setOsmRelease"] };
     for (let n = 0; n < 2 ** alle.length; n++) {
       const rollen = alle.filter((_, i) => n & (1 << i));
       for (const { pfad } of menuesFuer(rollen).flatMap((m) => m.punkte)) {

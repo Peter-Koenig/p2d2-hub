@@ -47,8 +47,11 @@ export interface Freigabe {
   darfOsm: boolean;
 }
 
-/** Genau einer der Teile `kommune` und `osm`. Nimmt die Kommune ihre Freigabe zurück, endet auch die Zustimmung der OSM-Gruppe. */
-export type FreigabeAenderung = { stand: string | null } & ({ kommune: KommuneFreigabe } | { osm: OsmFreigabe });
+/**
+ * Genau einer der Teile. Nimmt die Kommune ihre Freigabe zurück, endet auch die Zustimmung der OSM-Gruppe.
+ * `demodaten` umstellen darf, wer die Zustimmung erfasst.
+ */
+export type FreigabeAenderung = { stand: string | null } & ({ kommune: KommuneFreigabe } | { osm: OsmFreigabe } | { demodaten: boolean });
 
 export interface SperrObjekt {
   feature: string;

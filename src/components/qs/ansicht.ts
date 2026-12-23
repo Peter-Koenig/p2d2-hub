@@ -7,9 +7,9 @@
 import type { FeatureKlasse } from "@p2d2/core/klassen";
 import { rufeApi, SitzungsFehler } from "@p2d2/core/editor";
 import type { QsFeature, QsVergleich } from "@p2d2/core/qs";
-import { zeitpunkt } from "@/lib/editor/texte";
+import { ZUSTAND_TEXT, zeitpunkt } from "@/lib/editor/texte";
 import { registerUtm } from "@/utils/crs";
-import { element, hole } from "../editor/dom";
+import { element, frage, hole } from "../editor/dom";
 import { hintergrundWahl } from "../editor/hintergrund";
 import { absatz, fehlertext, knopf, sperre, zahl } from "./helfer";
 import { PruefKarte } from "./karte";
@@ -26,7 +26,7 @@ type Wert = QsFeature["neu"]["attribute"][string];
 const vergleiche = new Intl.Collator("de", { numeric: true }).compare;
 export const versionName = (nr: number) => (nr === 0 ? "dem ursprünglichen Import" : `Version ${nr}`);
 
-export abstract class PruefAnsicht<A extends QsVergleich> {
+export abstract class PruefAnsicht<A extends QsVergleich & { darfOeffnen: boolean }> {
   /** Öffentlich für Browsertests */
   karte!: PruefKarte;
   protected a!: A;
@@ -75,6 +75,8 @@ export abstract class PruefAnsicht<A extends QsVergleich> {
       if (this.begonnen) e.preventDefault();
     });
 
+    hole("qs-oeffnen").hidden = !a.darfOeffnen;
+    hole("qs-oeffnen").addEventListener("click", () => void this.#oeffneWieder());
     this.richteEin();
     this.zeichneAngaben();
     this.#zeichneListe();
@@ -195,6 +197,12 @@ export abstract class PruefAnsicht<A extends QsVergleich> {
   protected verweis(id: string | null): HTMLElement {
     const name = this.name(id);
     return id !== null && this.features.has(id) ? knopf(name, () => this.waehle(id), { class: "ed-link" }) : element("strong", {}, name);
+  }
+
+  async #oeffneWieder(): Promise<void> {
+    if ((await frage("qs-oeffnen-frage")) !== "ja") return;
+    const r = await this.sende<{ zustand: string }>("/oeffnen", { versionNr: this.a.versionNr });
+    if (r) this.ende("Wieder zur Bearbeitung offen", `Die Änderungen bleiben erhalten. Zustand der Arbeitseinheit: ${ZUSTAND_TEXT[r.zustand] ?? r.zustand}.`, false);
   }
 
   // ------------------------------------------------------------------- Senden

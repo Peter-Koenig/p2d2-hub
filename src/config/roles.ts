@@ -32,7 +32,7 @@ export const PERMISSIONS: Record<string, string[]> = {
   /** Version als publikationsfähig abschliessen (POST …/abschluss) */
   markPublishable: ["verwaltung"],
 
-  /** Erste Prüfung entscheiden, auch Rücksetzen und Entsperren (/api/qs/1/…) */
+  /** Erste Prüfung entscheiden, auch Rücksetzen, Entsperren und in beiden Stufen wieder öffnen (/api/qs/…) */
   decideQs1: ["qs1_reviewer"],
 
   /** Zweite Prüfung: Ankündigung erfassen und Frist starten (/api/qs/2/ankuendigung) */
@@ -50,7 +50,7 @@ export const PERMISSIONS: Record<string, string[]> = {
   /** Freigabe der Daten durch die Kommune, nur für die eigene (/api/veroeffentlichung) */
   setPublicationRelease: ["verwaltung"],
 
-  /** Zustimmung der lokalen OSM-Gruppe erfassen (/api/veroeffentlichung) */
+  /** Zustimmung der lokalen OSM-Gruppe erfassen, Demodaten in echte Daten umstellen (/api/veroeffentlichung) */
   setOsmRelease: ["export_admin"],
 
   /** Sperrvermerk setzen und aufheben, nur für die eigene Kommune (/api/sperrvermerke) */

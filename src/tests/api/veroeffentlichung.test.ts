@@ -60,6 +60,17 @@ describe.skipIf(!process.env.P2D2_TEST_URL)("Veröffentlichung an einer erfunden
     expect(await fehler(aendere(EXPORT, { osm: ZUSTIMMUNG }))).toEqual([409, "DEMODATEN"]);
   });
 
+  it("stellt Demodaten nur mit dem Recht zur Zustimmung um", async () => {
+    expect(await fehler(aendere(VERWALTUNG, { demodaten: false }))).toEqual([403, "KEIN_RECHT"]);
+    expect(await fehler(aendere(EXPORT, { demodaten: "nein" }))).toEqual([400, "ANFRAGE_UNGUELTIG"]);
+    expect(await fehler(aendere(EXPORT, { demodaten: false, osm: ZUSTIMMUNG }))).toEqual([400, "ANFRAGE_UNGUELTIG"]);
+    expect(await aendere(EXPORT, { demodaten: false })).toMatchObject({ demodaten: false, kommune: { frei: true }, osm: { frei: false } });
+    await aendere(EXPORT, { osm: ZUSTIMMUNG });
+    expect(await fehler(aendere(EXPORT, { demodaten: true }))).toEqual([409, "OSM_ZUSTIMMUNG"]);
+    await aendere(EXPORT, { osm: { ...ZUSTIMMUNG, frei: false } });
+    expect(await aendere(EXPORT, { demodaten: true })).toMatchObject({ demodaten: true });
+  });
+
   it("findet Objekte nach allen Wörtern und nimmt % und _ wörtlich", async () => {
     const suche = (text: string) => sucheObjekte(t.k, KOMMUNE, "grabflur", text).then((o) => o.map((x) => x.titel));
     expect(await suche("f1")).toEqual(["F1"]);

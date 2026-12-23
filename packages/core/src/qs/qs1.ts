@@ -131,6 +131,7 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
     ...vergleich,
     zustand: e.state,
     darfEntscheiden: pruefer && !e.eigene,
+    darfOeffnen: pruefer && e.state === "qs1_ausstehend",
     eigene: e.eigene,
     // Hinweise auf andere Personen sind nur für die Prüfung bestimmt
     vorbelastet: pruefer && e.vorbelastet,
@@ -306,6 +307,16 @@ export async function entscheide(k: Kontext, aufrufer: Aufrufer, featureType: st
       JSON.stringify(e.maengel),
     ],
   );
+  return { zustand };
+}
+
+/** Nimmt die Fertigmeldung in beiden Prüfungen zurück; das ist keine Freigabe und geht deshalb auch beim eigenen Beitrag. */
+export async function oeffneWieder(k: Kontext, aufrufer: Aufrufer, featureType: string, einheitId: number, body: unknown): Promise<{ zustand: string }> {
+  const akteur = pruefeQs1Recht(aufrufer);
+  await ladeEinheit(k, featureType, einheitId, "geschuetzt");
+  const versionNr = (body as { versionNr?: unknown } | null)?.versionNr;
+  if (!istVersion(versionNr)) throw new ApiFehler(400, "ANFRAGE_UNGUELTIG", "versionNr ist erforderlich.");
+  const [{ zustand }] = await abfrage(k, `SELECT ${quoteIdent(k.schema)}.wf_wieder_oeffnen($1, $2, $3, $4) AS zustand`, [featureType, einheitId, versionNr, akteur]);
   return { zustand };
 }
 

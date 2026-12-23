@@ -76,9 +76,9 @@ export async function ladeFreigaben(k: Kontext, wpName: string, r: FreigabeRecht
 export async function aendereFreigabe(k: Kontext, wpName: string, featureType: string, r: FreigabeRechte, body: unknown): Promise<Freigabe> {
   const { id } = await ladeKommune(k, wpName);
   const klasse = klasseVon(featureType);
-  const { stand, kommune, osm } = (body ?? {}) as Record<string, any>;
-  if ((kommune === undefined) === (osm === undefined) || (stand !== null && Number.isNaN(Date.parse(stand)))) {
-    throw new ApiFehler(400, "ANFRAGE_UNGUELTIG", "Erwartet werden stand und genau einer der Teile kommune und osm.");
+  const { stand, kommune, osm, demodaten } = (body ?? {}) as Record<string, any>;
+  if ([kommune, osm, demodaten].filter((t) => t !== undefined).length !== 1 || (stand !== null && Number.isNaN(Date.parse(stand)))) {
+    throw new ApiFehler(400, "ANFRAGE_UNGUELTIG", "Erwartet werden stand und genau einer der Teile kommune, osm und demodaten.");
   }
   if (kommune !== undefined ? !r.darfKommune : !r.darfOsm) throw new ApiFehler(403, "KEIN_RECHT", "Dafür fehlt das Recht.");
 
@@ -98,6 +98,13 @@ export async function aendereFreigabe(k: Kontext, wpName: string, featureType: s
            beschwerdestelle = excluded.beschwerdestelle, geaendert_von = excluded.geaendert_von, geaendert_am = excluded.geaendert_am, osm_frei = v.osm_frei AND excluded.kommune_frei`,
         [id, featureType, kommune.frei, beleg, lizenz, beschwerdestelle, r.akteur],
       );
+  } else if (demodaten !== undefined) {
+    if (typeof demodaten !== "boolean") throw new ApiFehler(400, "ANFRAGE_UNGUELTIG", "demodaten (true oder false) ist erforderlich.");
+    aendere = (tx) =>
+      tx.unsafe(
+        `UPDATE ${tab(k, "wf_veroeffentlichungsfreigaben")} SET demodaten = $3, geaendert_von = $4, geaendert_am = clock_timestamp() WHERE kommune_id = $1 AND feature_type = $2`,
+        [id, featureType, demodaten, r.akteur],
+      );
   } else {
     const beleg = text(osm?.beleg, "Der Link");
     const erlaubt = osmAttribute(klasse).map((a) => a.name);
@@ -114,11 +121,12 @@ export async function aendereFreigabe(k: Kontext, wpName: string, featureType: s
   }
 
   await transaktion(k, async (tx) => {
-    const [alt] = await tx.unsafe(`SELECT kommune_frei, demodaten, geaendert_am FROM ${tab(k, "wf_veroeffentlichungsfreigaben")} WHERE kommune_id = $1 AND feature_type = $2 FOR UPDATE`, [id, featureType]);
+    const [alt] = await tx.unsafe(`SELECT kommune_frei, osm_frei, demodaten, geaendert_am FROM ${tab(k, "wf_veroeffentlichungsfreigaben")} WHERE kommune_id = $1 AND feature_type = $2 FOR UPDATE`, [id, featureType]);
     if ((alt ? new Date(alt.geaendert_am).toISOString() : null) !== (stand === null ? null : new Date(stand).toISOString())) {
       throw new ApiFehler(409, "INZWISCHEN_GEAENDERT", "Die Freigabe wurde inzwischen geändert. Bitte die Ansicht neu laden.");
     }
-    if (osm !== undefined && !alt) throw new ApiFehler(409, "FREIGABE_FEHLT", "Zuerst muss die Kommune die Klasse freigeben.");
+    if (kommune === undefined && !alt) throw new ApiFehler(409, "FREIGABE_FEHLT", "Zuerst muss die Kommune die Klasse freigeben.");
+    if (demodaten && alt.osm_frei) throw new ApiFehler(409, "OSM_ZUSTIMMUNG", "Zuerst muss die Zustimmung für OpenStreetMap zurückgenommen werden.");
     if (osm?.frei && alt.demodaten) throw new ApiFehler(409, "DEMODATEN", "Demodaten gehen nie nach OpenStreetMap.");
     if (osm?.frei && !alt.kommune_frei) throw new ApiFehler(409, "FREIGABE_FEHLT", "Zuerst muss die Kommune die Klasse freigeben.");
     await aendere(tx);

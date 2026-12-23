@@ -43,6 +43,7 @@ const WF_CODES: Record<string, Abbildung> = {
   WF014: [409, "ENTWUERFE_VORHANDEN", "Die Sitzung hat ungesicherte Entwürfe."],
   WF015: [409, "EXPORT_OFFEN", "Ein Export ist noch offen. Er muss erst bestätigt oder verworfen werden."],
   WF017: [403, "EIGENER_BEITRAG", "Eigene Beiträge muss eine andere Person prüfen."],
+  WF019: [409, "NUR_ALS_DEMODATEN_GEPRUEFT", "Diese Version wurde nur als Demodaten geprüft. Vor dem Export muss sie neu bearbeitet, angekündigt und geprüft werden."],
 };
 
 /** SQLSTATE: Sperre nicht erhalten, Verklemmung, Serialisierung, Zeitgrenze. */

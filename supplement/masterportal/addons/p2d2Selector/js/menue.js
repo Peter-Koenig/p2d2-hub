@@ -23,6 +23,7 @@ const MENUES = [
             { name: "Übersicht", pfad: "/osm", nichtImPortal: true },
             ERSTE_PRUEFUNG,
             { name: "Zweite Prüfung", pfad: "/qs/2" },
+            { name: "Freigaben", pfad: "/verwaltung/veroeffentlichung", rolle: "export_admin" },
             { name: "Export", pfad: "/export", rolle: "export_admin" },
         ],
     },

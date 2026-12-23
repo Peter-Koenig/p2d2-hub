@@ -16,6 +16,26 @@ const lies = (): Daten => JSON.parse(hole("vf-daten").textContent!);
 
 export function verbindeFreigaben(): void {
   const { kommune } = lies();
+  const aendere = (artikel: HTMLElement, teil: object) =>
+    rufeApi<Freigabe>("PUT", `/api/veroeffentlichung/${encodeURIComponent(kommune)}/${artikel.dataset.klasse}`, { stand: artikel.dataset.stand || null, ...teil });
+
+  for (const zeile of document.querySelectorAll<HTMLElement>("[data-demodaten]")) {
+    const artikel = zeile.closest<HTMLElement>("[data-klasse]")!;
+    const umstellen = zeile.querySelector("button")!;
+    umstellen.addEventListener("click", async () => {
+      const demodaten = zeile.dataset.demodaten !== "true";
+      if (!demodaten && (await frage("vf-echt")) !== "ja") return;
+      umstellen.disabled = true;
+      try {
+        await aendere(artikel, { demodaten });
+        location.reload(); // Die Felder für die Zustimmung kommen hinzu oder entfallen
+      } catch (f) {
+        artikel.querySelector("[data-fehler]")!.textContent = fehlertext(f);
+        umstellen.disabled = false;
+      }
+    });
+  }
+
   for (const form of document.querySelectorAll<HTMLFormElement>("form[data-teil]")) {
     const artikel = form.closest<HTMLElement>("[data-klasse]")!;
     const meldung = (art: "erfolg" | "fehler", text: string) => (artikel.querySelector(`[data-${art}]`)!.textContent = text);
@@ -42,7 +62,7 @@ export function verbindeFreigaben(): void {
       meldung("erfolg", "");
       meldung("fehler", "");
       try {
-        const f = await rufeApi<Freigabe>("PUT", `/api/veroeffentlichung/${encodeURIComponent(kommune)}/${artikel.dataset.klasse}`, { stand: artikel.dataset.stand || null, [teil]: inhalt });
+        const f = await aendere(artikel, { [teil]: inhalt });
         artikel.dataset.stand = f.stand ?? "";
         warFrei = f[teil].frei;
         artikel.querySelector<HTMLElement>("[data-feed]")!.hidden = !f.kommune.frei;

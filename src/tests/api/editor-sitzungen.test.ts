@@ -78,7 +78,7 @@ const TABELLEN: Record<string, { tabelle: string; fk: string }> = {
   grabflur: { tabelle: "p2d2_grabflure", fk: "grabflur_id" },
   grab: { tabelle: "p2d2_graeber", fk: "grab_id" },
 };
-let rheinkassel: Einheit, klein: Einheit, gross: Einheit;
+let flure: Einheit, klein: Einheit, gross: Einheit;
 let verwaltung: string, fremd: string, andereKommune: string, ohneRolle: string;
 
 async function einheit(bedingung: string): Promise<Einheit> {
@@ -111,9 +111,9 @@ async function aufraeumen(): Promise<void> {
         await x("DELETE FROM wf_sessions WHERE id = ANY ($1::text::bigint[])");
         await tx.unsafe("DELETE FROM wf_sperrvermerke WHERE erfasst_von = $1", [AKTEUR]);
         // Entscheidungen, Meldungen und Fristen der QS hängen an keiner Sitzung
-        const einheiten = `{${[rheinkassel, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
+        const einheiten = `{${[flure, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
         await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by IN ('system:meldungen', 'system:job', 'system:feed') AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
-        for (const e of [rheinkassel, klein, gross].filter(Boolean)) {
+        for (const e of [flure, klein, gross].filter(Boolean)) {
           await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei] as any[]);
         }
       });
@@ -145,9 +145,13 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     const { DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD } = process.env;
     sql = postgres({ host: DB_HOST, port: Number(DB_PORT), database: DB_NAME, user: DB_USER, password: DB_PASSWORD, max: 3, onnotice: () => {}, connection: { search_path: `p2d2_${STAGE},public` } });
     await aufraeumen(); // Reste eines abgebrochenen Laufs
-    rheinkassel = await einheit("e.feature_type = 'grabflur' AND e.bezeichnung = 'Rheinkassel'");
-    klein = await einheit("e.feature_type = 'grab' AND n.anzahl BETWEEN 5 AND 40 ORDER BY n.anzahl, e.einheit_id");
-    gross = await einheit("e.feature_type = 'grab' ORDER BY n.anzahl DESC");
+    // Nur unberührte Einheiten: An den übrigen arbeitet vielleicht gerade jemand
+    const frisch = "e.state = 'unbearbeitet' AND e.head_version_nr = 0";
+    // Mit ungültigen Geometrien aus der Lieferung, die „Freigabe im geschützten Modus“ repariert
+    const ungueltig = "(SELECT count(*) FROM v_grabflure_bearbeitung f WHERE f.einheit_id = e.einheit_id AND NOT ST_IsValid(f.geom))";
+    flure = await einheit(`e.feature_type = 'grabflur' AND ${frisch} AND ${ungueltig} > 0 ORDER BY n.anzahl, e.einheit_id`);
+    klein = await einheit(`e.feature_type = 'grab' AND ${frisch} AND n.anzahl BETWEEN 5 AND 40 ORDER BY n.anzahl, e.einheit_id`);
+    gross = await einheit(`e.feature_type = 'grab' AND ${frisch} ORDER BY n.anzahl DESC`);
     verwaltung = await anmelden("verwaltung", ["verwaltung"], "de-Köln");
     fremd = await anmelden("fremd", ["verwaltung"], "de-Köln");
     andereKommune = await anmelden("bonn", ["verwaltung"], "de-Bonn");
@@ -180,17 +184,17 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     let features: any[];
 
     it("öffnet nur mit Anmeldung, Rolle und Mitgliedschaft in der Kommune", async () => {
-      expect((await oeffnen(rheinkassel, null)).status).toBe(401);
-      expect((await oeffnen(rheinkassel, ohneRolle)).body.error).toBe("KEIN_RECHT");
-      expect((await oeffnen(rheinkassel, andereKommune)).body.error).toBe("FREMDE_KOMMUNE");
-      expect((await oeffnen({ ...rheinkassel, id: 999999 }, verwaltung)).status).toBe(404);
-      expect((await oeffnen({ ...rheinkassel, klasse: "gibtesnicht" }, verwaltung)).status).toBe(404);
-      expect((await oeffnen(rheinkassel, verwaltung, { basisVersion: 77 })).body.error).toBe("MODUS_ODER_BASIS");
+      expect((await oeffnen(flure, null)).status).toBe(401);
+      expect((await oeffnen(flure, ohneRolle)).body.error).toBe("KEIN_RECHT");
+      expect((await oeffnen(flure, andereKommune)).body.error).toBe("FREMDE_KOMMUNE");
+      expect((await oeffnen({ ...flure, id: 999999 }, verwaltung)).status).toBe(404);
+      expect((await oeffnen({ ...flure, klasse: "gibtesnicht" }, verwaltung)).status).toBe(404);
+      expect((await oeffnen(flure, verwaltung, { basisVersion: 77 })).body.error).toBe("MODUS_ODER_BASIS");
 
-      const r = await oeffnen(rheinkassel, verwaltung);
+      const r = await oeffnen(flure, verwaltung);
       expect(r.status).toBe(201);
       expect(r.body).toMatchObject({ klasse: "grabflur", modus: "geschuetzt", zustand: "active", basisVersion: 0, letzteSeq: 0 });
-      expect(r.body.mitglieder).toHaveLength(14);
+      expect(r.body.mitglieder).toHaveLength(flure.anzahl);
       id = r.body.sessionId;
       const [s] = await q("SELECT akteur, started_by FROM wf_sessions WHERE id = $1", [id]);
       expect(s).toEqual({ akteur: `${OIDC_ISSUER}#${AKTEUR}-verwaltung`, started_by: `${OIDC_ISSUER}#${AKTEUR}-verwaltung` });
@@ -199,7 +203,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     it("verlangt die Beitragserklärung in gültiger Fassung, aus der Anfrage oder dem Profil", async () => {
       const ohne = { erklaerung: undefined };
       for (const extra of [ohne, { erklaerung: "2020-01" }, { erklaerung: true }]) {
-        const r = await oeffnen(rheinkassel, verwaltung, extra);
+        const r = await oeffnen(flure, verwaltung, extra);
         expect(r.status).toBe(422);
         expect(r.body).toMatchObject({ error: "ERKLAERUNG_FEHLT", fassung: ERKLAERUNG_FASSUNG });
       }
@@ -220,11 +224,11 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     });
 
     it("lehnt eine zweite Sitzung ab und nennt der eigenen Person ihre Sitzung", async () => {
-      const andere = await oeffnen(rheinkassel, fremd);
+      const andere = await oeffnen(flure, fremd);
       expect(andere.status).toBe(409);
       expect(andere.body).toMatchObject({ error: "EINHEIT_BELEGT", ablauf: expect.any(String) });
       expect(andere.body).not.toHaveProperty("eigeneSitzung");
-      expect((await oeffnen(rheinkassel, verwaltung)).body.eigeneSitzung).toBe(id);
+      expect((await oeffnen(flure, verwaltung)).body.eigeneSitzung).toBe(id);
     });
 
     it("lässt nur die Inhaberin zu", async () => {
@@ -239,7 +243,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     it("liefert die Features in voller Genauigkeit und ohne interne Attribute", async () => {
       const r = await ruf("GET", pfad(id, "/features"), verwaltung);
       features = r.body.features;
-      expect(features).toHaveLength(14);
+      expect(features).toHaveLength(flure.anzahl);
       expect(Object.keys(features[0].properties)).toEqual(["flur_nr", "fh_nr", "fh_name"]);
       const [{ gleich }] = await q("SELECT bool_and(ST_GeomFromGeoJSON(f->>'geometry') = g.geom) AS gleich FROM jsonb_array_elements($1::text::jsonb) f JOIN p2d2_grabflure g ON g.p2d2_uuid = (f->>'id')::uuid", [JSON.stringify(features)]);
       expect(gleich).toBe(true);
@@ -305,7 +309,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
 
     it("wartet auf eine belegte Einheit und meldet dann 503", async () => {
       await sql.begin(async (tx) => {
-        await tx.unsafe("SELECT 1 FROM wf_arbeitseinheiten WHERE einheit_id = $1 FOR UPDATE", [rheinkassel.id]);
+        await tx.unsafe("SELECT 1 FROM wf_arbeitseinheiten WHERE einheit_id = $1 FOR UPDATE", [flure.id]);
         const r = await ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: false });
         expect(r.status).toBe(503);
         expect(r.body).toEqual({ error: "BELEGT", message: expect.any(String) });
@@ -325,9 +329,9 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const [a, b] = await Promise.all([1, 2].map(() => ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: false, kommentar: "Test <&>" })));
       expect(a.body).toEqual({ versionNr: 1, geaendert: 3, zustand: "bearbeitet" });
       expect(b.body).toEqual(a.body);
-      expect(await version(id)).toMatchObject({ version_nr: 1, herkunft: "abschluss", anzahl: 14, anzahl_geaendert: 3, state: "bearbeitet", sitzung: "completed" });
+      expect(await version(id)).toMatchObject({ version_nr: 1, herkunft: "abschluss", anzahl: flure.anzahl, anzahl_geaendert: 3, state: "bearbeitet", sitzung: "completed" });
       const zeilen = await q("SELECT grabflur_id AS id, flur_nr, ST_AsGeoJSON(geom, 17)::json AS g FROM p2d2_grabflure_versionen WHERE session_id = $1", [id]);
-      expect(zeilen).toHaveLength(14);
+      expect(zeilen).toHaveLength(flure.anzahl);
       const erste = zeilen.find((z) => z.id === features[0].id);
       expect(erste).toMatchObject({ flur_nr: "T5", g: flur(features[0], 5).geometry });
     });
@@ -341,10 +345,10 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
 
   describe("Freigabe im geschützten Modus", () => {
     let id: number;
-    let ungueltig: string;
+    let ungueltig: string[];
 
     it("verlangt die vollständige Prüfliste", async () => {
-      const r = await oeffnen(rheinkassel, verwaltung);
+      const r = await oeffnen(flure, verwaltung);
       expect(r.body.basisVersion).toBe(1);
       id = r.body.sessionId;
       const ohne = await ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: true, pruefliste: { ...PRUEFLISTE, zuordnung: false } });
@@ -355,21 +359,28 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     it("nennt ungültige Geometrien", async () => {
       const r = await ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: true, pruefliste: PRUEFLISTE });
       expect(r.status).toBe(422);
-      expect(r.body).toMatchObject({ error: "GEOMETRIE_UNGUELTIG", anzahl: 1, features: [{ grund: "Selbstüberschneidung", position: [expect.any(Number), expect.any(Number)] }] });
-      ungueltig = r.body.features[0].feature;
+      const erwartet = await q("SELECT p2d2_uuid::text AS id FROM v_grabflure_bearbeitung WHERE einheit_id = $1 AND NOT ST_IsValid(geom)", [flure.id]);
+      expect(r.body).toMatchObject({ error: "GEOMETRIE_UNGUELTIG", anzahl: erwartet.length, features: erwartet.map(() => ({ grund: expect.any(String), position: [expect.any(Number), expect.any(Number)] })) });
+      ungueltig = r.body.features.map((f: any) => f.feature);
+      expect([...ungueltig].sort()).toEqual(erwartet.map((z) => z.id).sort());
       expect((await q("SELECT abschluss, state FROM wf_sessions WHERE id = $1", [id]))[0]).toEqual({ abschluss: null, state: "active" });
     });
 
     it("gibt nach der Reparatur frei", async () => {
-      const f = (await ruf("GET", pfad(id, "/features"), verwaltung)).body.features.find((x: any) => x.id === ungueltig);
-      const [{ g }] = await q("SELECT ST_AsGeoJSON(ST_ConvexHull(geom), 17)::json AS g FROM p2d2_grabflure WHERE p2d2_uuid = $1", [ungueltig]);
-      const e = { ...flur(f, 1, f.properties.flur_nr), geometry: g, osmAbgeleitet: true };
-      expect((await ruf("PUT", pfad(id, "/entwurf"), verwaltung, { features: [e] })).status).toBe(200);
+      const { features } = (await ruf("GET", pfad(id, "/features"), verwaltung)).body;
+      const repariert = [];
+      for (const fehlerhaft of ungueltig) {
+        const f = features.find((x: any) => x.id === fehlerhaft);
+        // Mit Rand, denn manche Flächen der Lieferung bestehen nur aus einer Linie
+        const [{ g }] = await q("SELECT ST_AsGeoJSON(ST_ConvexHull(ST_Buffer(geom::geography, 1)::geometry), 17)::json AS g FROM p2d2_grabflure WHERE p2d2_uuid = $1", [fehlerhaft]);
+        repariert.push({ ...flur(f, 1, f.properties.flur_nr), geometry: g, osmAbgeleitet: true });
+      }
+      expect((await ruf("PUT", pfad(id, "/entwurf"), verwaltung, { features: repariert })).status).toBe(200);
       const r = await ruf("POST", pfad(id, "/abschluss"), verwaltung, { publikationsfaehig: true, pruefliste: PRUEFLISTE });
-      expect(r.body).toEqual({ versionNr: 2, geaendert: 1, zustand: "qs2_ausstehend" });
-      const [v] = await q("SELECT v.herkunft_attribute, w.pruefliste FROM p2d2_grabflure_versionen v JOIN wf_versionen w USING (session_id) WHERE v.session_id = $1 AND v.grabflur_id = $2", [id, ungueltig]);
+      expect(r.body).toEqual({ versionNr: 2, geaendert: ungueltig.length, zustand: "qs2_ausstehend" });
+      const [v] = await q("SELECT v.herkunft_attribute, w.pruefliste FROM p2d2_grabflure_versionen v JOIN wf_versionen w USING (session_id) WHERE v.session_id = $1 AND v.grabflur_id = $2", [id, ungueltig[0]]);
       expect(v).toEqual({ herkunft_attribute: { geom: "osm" }, pruefliste: Object.fromEntries(ABSCHLUSSPUNKTE.map((p) => [p, true])) });
-      expect((await oeffnen(rheinkassel, verwaltung)).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      expect((await oeffnen(flure, verwaltung)).body.error).toBe("ZUSTAND_UNZULAESSIG");
     });
   });
 
@@ -410,7 +421,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
         const lade = (e: Einheit, modus: "offen" | "geschuetzt") => ladeEinheit(k, e.klasse, e.id, modus).then((r) => r.wpName, (f) => f.code);
         ergebnis.push(await lade(klein, "offen"));
         await tx.unsafe("UPDATE wf_veroeffentlichungsfreigaben SET kommune_frei = false, geaendert_von = $1 WHERE feature_type = 'grab'", [AKTEUR]);
-        ergebnis.push(await lade(klein, "offen"), await lade(klein, "geschuetzt"), await lade(rheinkassel, "offen"));
+        ergebnis.push(await lade(klein, "offen"), await lade(klein, "geschuetzt"), await lade(flure, "offen"));
         await tx.unsafe("DELETE FROM wf_veroeffentlichungsfreigaben WHERE feature_type = 'grab'");
         ergebnis.push(await lade(klein, "offen"));
         throw zurueck;
@@ -420,7 +431,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     });
 
     it("löst eine Aufgabe nur einmal ein und erlaubt eine Sitzung je Token", async () => {
-      expect((await oeffnen(rheinkassel, null, { modus: "offen", altcha: loesung })).body.grund).toBe("bereits verwendet");
+      expect((await oeffnen(flure, null, { modus: "offen", altcha: loesung })).body.grund).toBe("bereits verwendet");
       const zweite = await oeffnen(gross, cookie, { modus: "offen", altcha: await altcha() });
       expect(zweite.body).toMatchObject({ error: "SITZUNG_VORHANDEN", eigeneSitzung: id });
     });
@@ -487,9 +498,9 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       const mit = (await oeffnen(gross, verwaltung)).body.sessionId;
       const features = (await ruf("GET", pfad(mit, "/features"), verwaltung)).body.features;
       expect((await ruf("PUT", pfad(mit, "/entwurf"), verwaltung, { features: features.slice(0, 3).map((f: any) => grab(f, 1)) })).status).toBe(200);
-      await aufEinheitFreigeben(rheinkassel);
+      await aufEinheitFreigeben(flure);
       await aufEinheitFreigeben(klein);
-      const ohne = (await oeffnen(rheinkassel, verwaltung)).body.sessionId;
+      const ohne = (await oeffnen(flure, verwaltung)).body.sessionId;
       const still = (await oeffnen(klein, verwaltung)).body.sessionId;
       await q("UPDATE wf_sessions SET last_active = now() - interval '3 minutes' WHERE id = $1", [still]);
       await ablaufen(mit);
@@ -513,14 +524,14 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
     });
 
     it("gibt eine abgelaufene Einheit beim nächsten Öffnen frei", async () => {
-      for (const e of [rheinkassel, klein]) await aufEinheitFreigeben(e);
+      for (const e of [flure, klein]) await aufEinheitFreigeben(e);
       const offen = async (e: Einheit, extra: Record<string, unknown> = {}) => oeffnen(e, null, { modus: "offen", altcha: await altcha(), ...extra });
 
       // Ohne Entwurf: die Einheit ist sofort frei
-      const leer = (await oeffnen(rheinkassel, verwaltung)).body.sessionId;
-      expect((await offen(rheinkassel)).body).toMatchObject({ error: "EINHEIT_BELEGT" });
+      const leer = (await oeffnen(flure, verwaltung)).body.sessionId;
+      expect((await offen(flure)).body).toMatchObject({ error: "EINHEIT_BELEGT" });
       await ablaufen(leer);
-      const danach = await offen(rheinkassel, { basisVersion: 0 });
+      const danach = await offen(flure, { basisVersion: 0 });
       expect(danach.status).toBe(201);
       expect(await version(leer)).toMatchObject({ version_nr: null, sitzung: "expired" });
 
@@ -667,6 +678,24 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       await einreichen(s.cookie);
       const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben", pruefer)).body;
       expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 2, vorbelastet: true });
+    });
+
+    it("öffnet auch den eigenen Beitrag wieder, aber nur mit Prüfrecht", async () => {
+      await aufraeumen();
+      const eigener = await einreichen(zweiter);
+      const oeffne = (cookie: string | null, body: unknown, stufe = 1) => ruf("POST", `/api/qs/${stufe}/grab/${klein.id}/oeffnen`, cookie, body);
+      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ darfEntscheiden: false, darfOeffnen: true });
+      expect((await oeffne(null, { versionNr: 1 })).status).toBe(401);
+      expect((await oeffne(verwaltung, { versionNr: 1 })).body.error).toBe("KEIN_RECHT");
+      expect((await oeffne(zweiter, {})).body.error).toBe("ANFRAGE_UNGUELTIG");
+      expect((await oeffne(zweiter, { versionNr: 2 })).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      expect((await oeffne(zweiter, { versionNr: eigener.versionNr })).body).toEqual({ zustand: "bearbeitet" });
+      expect((await oeffne(zweiter, { versionNr: eigener.versionNr })).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      expect((await ruf("GET", qs(), pruefer)).body.error).toBe("ZUSTAND_UNZULAESSIG");
+      // Die Änderungen sind noch da, und die Einheit lässt sich wieder bearbeiten
+      const s = await oeffnen(klein, verwaltung);
+      expect(s.status).toBe(201);
+      expect((await ruf("GET", pfad(s.body.sessionId, "/features"), verwaltung)).body.features.find((f: any) => f.id === eigener.ids[0]).properties.grabnummer).toBe("T1");
     });
 
     it("zeigt die größte Einheit in vertretbarer Zeit", async () => {

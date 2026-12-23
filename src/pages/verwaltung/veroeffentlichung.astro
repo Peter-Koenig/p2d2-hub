@@ -79,6 +79,12 @@ const sperrbar = KLASSEN.map((k) => ({ featureType: k.featureType, label: k.labe
           </fieldset>
         </form>
 
+        {f.osmAttribute.length > 0 && f.darfOsm && f.stand && (
+          <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2" data-demodaten={String(f.demodaten)}>
+            <span class="text-gray-700">{f.demodaten ? "Für den Export nach OpenStreetMap müssen es echte Daten sein." : "Diese Daten gelten als echte Daten."}</span>
+            <button type="button" class="px-3 py-1 border border-gray-400 rounded-md">{f.demodaten ? "In echte Daten umstellen" : "Als Demodaten führen"}</button>
+          </div>
+        )}
         {f.osmAttribute.length > 0 && !f.demodaten && (
           <form data-teil="osm" class="mt-6 pt-4 border-t border-gray-200">
             <fieldset disabled={!f.darfOsm} class="space-y-3">
@@ -133,6 +139,12 @@ const sperrbar = KLASSEN.map((k) => ({ featureType: k.featureType, label: k.labe
     <h2 id="vf-ende-titel">Freigabe zurücknehmen?</h2>
     <p>Die Daten dieser Klasse verschwinden sofort aus allen öffentlichen Ansichten und aus dem Feed. Auch die Zustimmung der OSM-Gruppe endet. Sie muss danach neu erfasst werden.</p>
     <form method="dialog" class="ed-knoepfe"><button value="">Abbrechen</button><button value="ja" class="ed-gefahr">Zurücknehmen</button></form>
+  </dialog>
+  <dialog id="vf-echt" class="ed-dialog" aria-labelledby="vf-echt-titel">
+    <h2 id="vf-echt-titel">In echte Daten umstellen?</h2>
+    <p>Ab jetzt braucht jede zweite Prüfung einen Link auf die Ankündigung bei der OSM-Gruppe und dauert mindestens 14 Tage. Was schon als Demodaten geprüft wurde, muss vor dem Export neu geprüft werden.</p>
+    <p>Nach OpenStreetMap geht dadurch noch nichts. Dafür ist weiter die Zustimmung der OSM-Gruppe nötig.</p>
+    <form method="dialog" class="ed-knoepfe"><button value="">Abbrechen</button><button value="ja" class="ed-haupt">Umstellen</button></form>
   </dialog>
   <dialog id="sv-dialog" class="ed-dialog" aria-labelledby="sv-dialog-titel">
     <h2 id="sv-dialog-titel"></h2>

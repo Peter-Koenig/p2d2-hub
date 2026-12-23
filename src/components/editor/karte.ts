@@ -64,6 +64,8 @@ const FARBE = {
   auswahl: { linie: "#2563eb", flaeche: "rgba(59, 130, 246, 0.25)", betont: "rgba(59, 130, 246, 0.25)" },
 };
 const GRENZE = "#334155";
+/** Heller Saum um das ausgewählte Objekt: Er trennt die Linie von dunklem Luftbild und Plan */
+const SAUM = "rgba(255, 255, 255, 0.95)";
 /** Finger treffen ungenauer als eine Maus. */
 const FINGER = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 const TOLERANZ = FINGER ? 14 : 6;
@@ -377,7 +379,7 @@ export class EditorKarte {
     this.#modify = null;
     // Kopie: Drehen meldet sich dauerhaft an der übergebenen Sammlung an
     const features = new Collection(this.#ausgewaehlt());
-    features.forEach((f) => f.changed()); // Stützpunkte ein- oder ausblenden
+    this.#quelle.changed(); // Stützpunkte und die Füllung der Nachbarn hängen am Werkzeug
     if (this.#gesperrt || features.getLength() === 0 || this.#werkzeug === "auswahl") return;
 
     const melde = () => this.#melde(features.getArray());
@@ -425,11 +427,14 @@ export class EditorKarte {
   #stil(f: Feature<OlGeometrie>, ausgewaehlt: boolean, aufloesung: number): Style[] {
     const betont = ausgewaehlt || f === this.#unterMaus;
     const { linie, flaeche, betont: kraeftig } = ausgewaehlt ? FARBE.auswahl : f.get("geaendert") ? FARBE.geaendert : FARBE.normal;
-    const stroke = new Stroke({ color: linie, width: betont ? 3 : 2, ...(this.#zuKlein(f) ? { lineDash: [4, 4] } : {}) });
+    const stroke = new Stroke({ color: linie, width: ausgewaehlt ? 4 : betont ? 3 : 2, ...(this.#zuKlein(f) ? { lineDash: ausgewaehlt ? [8, 8] : [4, 4] } : {}) });
+    // Beim Bearbeiten ist nur das ausgewählte Objekt gefüllt, die Nachbarn bleiben als Umriss zum Anlegen
+    const nurUmriss = !ausgewaehlt && this.#werkzeug !== "auswahl";
     const stile = [
+      ...(ausgewaehlt ? [new Style({ stroke: new Stroke({ color: SAUM, width: 9 }), zIndex: 1 })] : []),
       new Style({
         stroke,
-        fill: new Fill({ color: betont ? kraeftig : flaeche }),
+        fill: new Fill({ color: nurUmriss ? "transparent" : betont ? kraeftig : flaeche }),
         image: new Circle({ radius: betont ? 8 : 6, fill: new Fill({ color: linie }), stroke: new Stroke({ color: "#fff", width: 2 }) }),
         text: new Text({
           text: this.#beschriftung(String(f.getId()), ausgewaehlt, aufloesung),
