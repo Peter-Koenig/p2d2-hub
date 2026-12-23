@@ -95,13 +95,16 @@ interface Mitglied {
 
 type Vergleichsobjekt = Pick<Mitglied, "id" | "geometrie" | "osmTyp" | "osmId">;
 
+/** In den Fachdaten sind Nummern mit Nullen aufgefüllt (`002A`), in OSM nicht (`2A`). */
+const ohneFuehrendeNullen = (ref: string) => ref.replace(/(^|-)0+(?=\d)/g, "$1");
+
 /** Klassentags und die vereinbarten Attribute; mehrere Attribute mit demselben Tag werden verbunden, z. B. Vor- und Nachname. */
 export function osmTags(klasse: FeatureKlasse, vereinbart: readonly string[], werte: Record<string, string | null>): Record<string, string> {
   const teile = new Map<string, string[]>();
   for (const a of klasse.attribute) {
     const wert = werte[a.name]?.trim();
     if (a.klasse !== "osm" || !a.osmTag || !vereinbart.includes(a.name) || !wert) continue;
-    teile.set(a.osmTag, [...(teile.get(a.osmTag) ?? []), wert]);
+    teile.set(a.osmTag, [...(teile.get(a.osmTag) ?? []), a.osmTag === "ref" ? ohneFuehrendeNullen(wert) : wert]);
   }
   return { ...Object.fromEntries([...teile].map(([tag, w]) => [tag, w.join(" ")])), ...klasse.osm!.tags };
 }

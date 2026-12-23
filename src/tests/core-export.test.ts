@@ -108,6 +108,14 @@ describe("Zuordnung", () => {
     expect(osmTags(grab, ["grabnummer", "vorname", "nachname", "gkey", "grabart", "sterbedatum"], werte)).toEqual({ cemetery: "grave", ref: "12", name: "Vor Nach" });
     expect(osmTags(grab, [], werte)).toEqual({ cemetery: "grave" });
   });
+
+  it("schreibt ref ohne führende Nullen, andere Tags unverändert", () => {
+    const flur = findeKlasse("grabflur")!;
+    const ref = (flur_nr: string) => osmTags(flur, ["flur_nr"], { flur_nr }).ref;
+    expect(["001", "010", "002A", "057/1", "059.2AU", "K-038SB", "100", "Trauerh.", "0"].map(ref)).toEqual(["1", "10", "2A", "57/1", "59.2AU", "K-38SB", "100", "Trauerh.", "0"]);
+    const mast = findeKlasse("fahnenmast")!;
+    expect(osmTags(mast, ["hoehe"], { hoehe: "0.5" })).toMatchObject({ height: "0.5" });
+  });
 });
 
 describe("JOSM-Datei", () => {
