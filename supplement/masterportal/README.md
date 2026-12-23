@@ -83,7 +83,8 @@ Anwendungen. Der Widerruf allein genügt nicht: Sobald eine Seite der Anwendung
 in der rechten Leiste offen war, gehört die Sitzung auch dem Client `p2d2` und
 bleibt bestehen. Die nächste Anmeldung nähme dann ohne Rückfrage dasselbe Konto.
 `post_logout_redirect_uri` ist `OIDC_REDIRECT_URI`; Keycloak muss sie für den
-Portal-Client kennen.
+Portal-Client kennen. Das ID-Token geht als `id_token_hint` in einem Formular
+mit, sonst hält Keycloak mit der Rückfrage „Wollen Sie sich abmelden?“ an.
 
 ## Eigene Konfigurationsdateien und Proxy-Regel
 

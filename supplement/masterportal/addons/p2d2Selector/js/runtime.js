@@ -11,7 +11,7 @@ import GeoJSON from "ol/format/GeoJSON.js";
 import {transform, transformExtent} from "ol/proj.js";
 import {createDebug, debugEnabled} from "./debug.js";
 import {readFitMode} from "./fit.js";
-import {abmeldeAdresse} from "./konto.js";
+import {abmeldeAufruf, cookieWert} from "./konto.js";
 
 const format = new GeoJSON();
 
@@ -57,6 +57,9 @@ export default {
      * rechten Leiste offen, lebt die Sitzung bei Keycloak weiter, und die nächste Anmeldung fragt nicht nach dem Konto.
      */
     abmelden: async (portalAbmelden) => {
+        // Vor dem Abmelden lesen: Das Portal löscht seine Cookies
+        const aufruf = typeof Config === "undefined" ? null : abmeldeAufruf(Config.login, cookieWert(document.cookie, "id_token"));
+
         try {
             await portalAbmelden();
         }
@@ -66,14 +69,20 @@ export default {
         }
         // Löscht das Cookie der Anwendung; ihrer Weiterleitung zu Keycloak folgt erst das Portal selbst
         await window.fetch("/api/auth/logout", {redirect: "manual"}).catch(() => null);
-        const adresse = typeof Config === "undefined" ? null : abmeldeAdresse(Config.login);
-
-        if (adresse) {
-            window.location.assign(adresse);
-        }
-        else {
+        if (!aufruf) {
             window.location.reload();
+            return;
         }
+        // Als Formular, damit das Token weder in der Adresse noch in Server-Protokollen steht
+        const formular = document.createElement("form");
+
+        formular.method = "post";
+        formular.action = aufruf.adresse;
+        Object.entries(aufruf.felder).forEach(([name, value]) => {
+            formular.append(Object.assign(document.createElement("input"), {type: "hidden", name, value}));
+        });
+        document.body.append(formular);
+        formular.submit();
     },
     /** Fenster in der Mitte des Portals; ein zweiter Aufruf holt dasselbe Fenster nach vorn. */
     oeffneFenster: (url, name) => {
