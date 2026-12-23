@@ -67,10 +67,10 @@ describe("config.js.template", () => {
     expect(template).not.toMatch(/\$\{(?![A-Z_]+\})/);
   });
 
-  it("addons registriert genau p2d2FeatureEditor, p2d2Crs und p2d2Selector", () => {
+  it("addons registriert genau die fünf Add-ons", () => {
     const m = template.match(/^\s*addons:\s*\[([^\]]*)\]/m);
     expect(m, "addons-Zeile").not.toBeNull();
-    expect(JSON.parse(`[${m![1]}]`)).toEqual(["p2d2FeatureEditor", "p2d2Crs", "p2d2Bereich", "p2d2Selector"]);
+    expect(JSON.parse(`[${m![1]}]`)).toEqual(["p2d2FeatureEditor", "p2d2Crs", "p2d2Quellen", "p2d2Bereich", "p2d2Selector"]);
   });
 
   it("enthält kein zoomTo (wird in 3.27.1 nur aus portalConfig gelesen)", () => {
@@ -338,16 +338,22 @@ describe("Portal-Konfiguration und Layer", () => {
         for (const id of BASEMAP_IDS) expect(layer(id).layerAttribution, id).toContain(`(${year})`);
       });
 
-      it("Impressum bleibt erster Eintrag, danach BKG und CC BY 4.0", () => {
+      it("Impressum bleibt erster Eintrag, danach OpenStreetMap, BKG und CC BY 4.0", () => {
         expect(urls.map((u) => u.url)).toEqual([
           "https://www.civitasconnect.digital/impressum/",
+          "https://www.openstreetmap.org/copyright",
           "https://www.bkg.bund.de",
           "https://creativecommons.org/licenses/by/4.0/",
         ]);
       });
 
+      it("OpenStreetMap-Eintrag mit Lizenz, wie in den layerAttribution", () => {
+        expect(urls[1].alias).toBe("© OpenStreetMap-Mitwirkende (ODbL)");
+        expect(layer("p2d2-osm").layerAttribution).toContain(urls[1].url);
+      });
+
       it("BKG-Eintrag: Hintergrundkarte basemap.de, © GeoBasis-DE / BKG (Jahr)", () => {
-        expect(urls[1]).toEqual({
+        expect(urls[2]).toEqual({
           bezeichnung: "Hintergrundkarte basemap.de:",
           url: "https://www.bkg.bund.de",
           alias: `© GeoBasis-DE / BKG (${year})`,
@@ -356,7 +362,7 @@ describe("Portal-Konfiguration und Layer", () => {
       });
 
       it("Lizenz-Eintrag: CC BY 4.0", () => {
-        expect(urls[2]).toEqual({
+        expect(urls[3]).toEqual({
           bezeichnung: "",
           url: "https://creativecommons.org/licenses/by/4.0/",
           alias: "CC BY 4.0",

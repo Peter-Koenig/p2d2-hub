@@ -29,13 +29,15 @@ supplement/masterportal/
 │   │       └── p2d2/                # Kachelbilder (generiert aus public/images)
 │   └── localdata/          # Demodaten
 ├── addons/
-│   ├── addonsConf.json     # registriert p2d2FeatureEditor (javascript), p2d2Crs, p2d2Bereich und p2d2Selector (tool)
+│   ├── addonsConf.json     # registriert p2d2FeatureEditor und p2d2Quellen (javascript), p2d2Crs, p2d2Bereich und p2d2Selector (tool)
 │   ├── p2d2FeatureEditor/  # Klick auf Feature öffnet den Astro-Feature-Editor
 │   │   ├── index.js
 │   │   └── js/             # clickFlow, gebietFlow, editorUrl, editorConfig, editorDialog, editorProjection
 │   ├── p2d2Crs/            # Projektions-Switch (Werkzeug-Menü)
 │   │   ├── index.js, components/, store/, locales/
 │   │   └── js/             # utm, viewSwap, runtime
+│   ├── p2d2Quellen/        # Dialog mit Quellenangaben: einmal je Browser, schließt sich selbst
+│   │   └── index.js, js/quellen.js, locales/
 │   ├── p2d2Bereich/        # Seiten der Anwendung in der rechten Leiste (Verwaltung und OSM)
 │   │   └── index.js, components/, store/, locales/
 │   └── p2d2Selector/       # Konto, Verwaltung und OSM, Auswahl Kommune/Kategorie, dynamischer Layer (Hauptmenü)
@@ -824,7 +826,10 @@ Deutschland-Extent aus `mapView.extent`).
   das Jahr ist vor der Veröffentlichung zu bestätigen. Masterportal 3.27.1
   zeigt `layerAttribution` beim Einschalten einmal je Sitzung als Hinweis
   (`app-store/actionsLayerConfig.js`, `showLayerAttributions`), nicht dauerhaft
-  auf der Karte.
+  auf der Karte. „Sitzung“ heißt dort: bis zum Neuladen, also auch bis zum An-
+  oder Abmelden. Das Add-on `p2d2Quellen` zeigt jeden Text nur einmal je Browser
+  (localStorage `displayedAlerts`) und blendet den Dialog nach einer Sekunde aus.
+  Ein Klick hinein hält ihn offen. Andere Meldungen des Portals bleiben unberührt.
 - **Dauerhafter Vermerk in der Fußzeile (`portalConfig.portalFooter.urls`).**
   Die Nutzungsbedingungen (`https://sgx.geodatenzentrum.de/web_public/gdz/lizenz/deu/nutzungsbedingungen_basemapde.pdf`,
   Abschnitt 3 „Quellenvermerk“) verlangen bei jeder öffentlichen Wiedergabe
@@ -835,9 +840,9 @@ Deutschland-Extent aus `mapView.extent`).
   `bezeichnung` als Text und genau einen Link (`url`, Text `alias`, mobil
   `alias_mobile`; ohne `alias_mobile` ist der Eintrag mobil ausgeblendet).
   HTML ist in den Feldern nicht möglich (Textinterpolation). Daher zwei
-  Einträge nach dem Impressum:
+  Einträge nach Impressum und OpenStreetMap:
 
-  `Impressum | Hintergrundkarte basemap.de: © GeoBasis-DE / BKG (2026) | CC BY 4.0`
+  `Impressum | Karte und Objekte: © OpenStreetMap-Mitwirkende (ODbL) | Hintergrundkarte basemap.de: © GeoBasis-DE / BKG (2026) | CC BY 4.0`
 
   Der Trenner ` | ` zwischen den Einträgen kommt aus `seperator` (Standard)
   und lässt sich nicht je Eintrag abschalten; der Vermerk weicht darin von der
@@ -847,6 +852,9 @@ Deutschland-Extent aus `mapView.extent`).
   Fußzeile kennt keine Bedingung je Layer. Er nennt deshalb „Hintergrundkarte
   basemap.de“, damit er bei OSM allein nicht als Quelle der sichtbaren Karte
   gelesen wird.
+  Der OpenStreetMap-Vermerk muss hier stehen, weil der Dialog kürzer sichtbar
+  ist als die fünf Sekunden, die die OSM-Stiftung für ausblendende Vermerke
+  nennt (https://osmfoundation.org/wiki/Licence/Attribution_Guidelines).
   Das frühere Feld `alias_mobil` am Impressum gab es in 3.27.1 nicht
   (`PortalFooter.vue` liest `alias_mobile`); das Impressum war mobil
   ausgeblendet und ist jetzt sichtbar.
