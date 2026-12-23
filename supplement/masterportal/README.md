@@ -75,12 +75,15 @@ supplement/masterportal/
 | `INTERCEPTOR_URL_REGEX` | `https://(geoportal|<host-prefix>)[.]<domain-mit-[.]>/` |
 | `PORTAL_BACKEND_ORIGIN` | `https://geoportal.${ADDON_DOMAIN}` |
 
-Abmelden: `oidcRevocationEndpoint` im Login-Block ist gesetzt, damit der
-Logout-Knopf Access- und Refresh-Token bei Keycloak widerruft. Der Widerruf des
-Refresh-Tokens beendet die Keycloak-Sitzung; der nächste Login fragt wieder nach
-Benutzer und Kennwort. Ohne den Eintrag löscht das Portal nur seine eigenen
-Cookies, die Keycloak-Sitzung bleibt bestehen und der nächste Login meldet ohne
-Rückfrage dasselbe Konto an. Ein Wechsel des Kontos ist dann nicht möglich.
+Abmelden: Beide Knöpfe (Konto über der Kommunenauswahl, Login-Werkzeug) gehen
+über `runtime.abmelden` im Add-on `p2d2Selector`. Das Portal widerruft über
+`oidcRevocationEndpoint` seine Tokens, löscht das Cookie der Anwendung und ruft
+den Abmelde-Endpunkt von Keycloak auf. Erst der beendet die Sitzung für alle
+Anwendungen. Der Widerruf allein genügt nicht: Sobald eine Seite der Anwendung
+in der rechten Leiste offen war, gehört die Sitzung auch dem Client `p2d2` und
+bleibt bestehen. Die nächste Anmeldung nähme dann ohne Rückfrage dasselbe Konto.
+`post_logout_redirect_uri` ist `OIDC_REDIRECT_URI`; Keycloak muss sie für den
+Portal-Client kennen.
 
 ## Eigene Konfigurationsdateien und Proxy-Regel
 

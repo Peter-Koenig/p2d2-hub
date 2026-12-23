@@ -59,10 +59,9 @@ export default {
             this.changeCurrentComponent({type: "login", side: "mainMenu", props: {name: "common:modules.login.login"}});
         },
 
-        /** Meldet ab und lädt neu, wie der Knopf im Login-Werkzeug des Portals. */
+        /** Meldet im Portal, in der Anwendung und bei Keycloak ab. */
         abmelden () {
-            this.logout();
-            runtime.neuLaden();
+            runtime.abmelden(this.logout);
         }
     }
 };

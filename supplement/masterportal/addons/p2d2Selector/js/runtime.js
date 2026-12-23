@@ -11,6 +11,7 @@ import GeoJSON from "ol/format/GeoJSON.js";
 import {transform, transformExtent} from "ol/proj.js";
 import {createDebug, debugEnabled} from "./debug.js";
 import {readFitMode} from "./fit.js";
+import {abmeldeAdresse} from "./konto.js";
 
 const format = new GeoJSON();
 
@@ -51,7 +52,29 @@ export default {
     rollenClient: "p2d2",
     // Config ist eine globale Konstante aus config.js, keine Eigenschaft von window
     anmeldeEndpunkt: () => typeof Config === "undefined" ? null : Config.login?.oidcAuthorizationEndpoint ?? null,
-    neuLaden: () => window.location.reload(),
+    /**
+     * Meldet überall ab. Das Portal widerruft nur seine eigenen Tokens. War eine Seite der Anwendung in der
+     * rechten Leiste offen, lebt die Sitzung bei Keycloak weiter, und die nächste Anmeldung fragt nicht nach dem Konto.
+     */
+    abmelden: async (portalAbmelden) => {
+        try {
+            await portalAbmelden();
+        }
+        catch (fehler) {
+            // Der Widerruf scheitert z. B. an einem abgelaufenen Token; die Sitzung endet trotzdem unten
+            console.warn("[p2d2Selector] Widerruf beim Abmelden:", fehler);
+        }
+        // Löscht das Cookie der Anwendung; ihrer Weiterleitung zu Keycloak folgt erst das Portal selbst
+        await window.fetch("/api/auth/logout", {redirect: "manual"}).catch(() => null);
+        const adresse = typeof Config === "undefined" ? null : abmeldeAdresse(Config.login);
+
+        if (adresse) {
+            window.location.assign(adresse);
+        }
+        else {
+            window.location.reload();
+        }
+    },
     /** Fenster in der Mitte des Portals; ein zweiter Aufruf holt dasselbe Fenster nach vorn. */
     oeffneFenster: (url, name) => {
         const breite = Math.min(900, window.screen.availWidth),

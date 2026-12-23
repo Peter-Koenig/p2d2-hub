@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hasPermission } from "../config/roles";
 import { anmeldeAdresse, kontoAdresse, menuesFuer } from "../../packages/core/src/menue";
-import { rollenAusToken } from "../../supplement/masterportal/addons/p2d2Selector/js/konto.js";
+import { abmeldeAdresse, rollenAusToken } from "../../supplement/masterportal/addons/p2d2Selector/js/konto.js";
 
 const pfade = (...rollen: string[]) => menuesFuer(rollen).map((m) => [m.name, m.punkte.map((p) => p.pfad)]);
 const alle = ["verwaltung", "osm", "qs1_reviewer", "qs2_reviewer", "export_admin"];
@@ -53,6 +53,12 @@ describe("Adressen", () => {
     expect(kontoAdresse("https://idm.example.org/realms/cc-prd")).toBe(konto);
     expect(kontoAdresse("https://idm.example.org/realms/cc-prd/protocol/openid-connect/auth")).toBe(konto);
     for (const a of [undefined, null, "", "https://zitadel.example.org", "javascript:alert(1)//realms/x"]) expect(kontoAdresse(a)).toBeNull();
+  });
+
+  it("beendet beim Abmelden die gemeinsame Sitzung und führt ins Portal zurück", () => {
+    const login = { oidcAuthorizationEndpoint: "https://idm.example.org/realms/cc-prd/protocol/openid-connect/auth", oidcClientId: "portal", oidcRedirectUri: "https://f.example.org/masterportal/" };
+    expect(abmeldeAdresse(login)).toBe("https://idm.example.org/realms/cc-prd/protocol/openid-connect/logout?client_id=portal&post_logout_redirect_uri=https%3A%2F%2Ff.example.org%2Fmasterportal%2F");
+    for (const l of [undefined, {}, { ...login, oidcClientId: "" }, { ...login, oidcRedirectUri: undefined }, { ...login, oidcAuthorizationEndpoint: "https://zitadel.example.org/oauth/v2/authorize" }]) expect(abmeldeAdresse(l)).toBeNull();
   });
 
   it("führt über die Anmeldung zur Seite", () => {
