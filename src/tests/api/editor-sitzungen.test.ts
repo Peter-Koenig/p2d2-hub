@@ -620,6 +620,17 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect(await version(erste.id)).toMatchObject({ state: "qs1_ausstehend" });
     });
 
+    it("unterscheidet Konten im selben Browser", async () => {
+      await aufraeumen();
+      const { cookie } = await einreichen(zweiter);
+      const browser = cookie.split("; ").at(-1);
+      expect((await ruf("GET", qs(), cookie)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
+      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
+      expect((await ruf("GET", qs(), `${pruefer}; ${browser}`)).body).toMatchObject({ eigene: false, darfEntscheiden: true });
+      await aufraeumen();
+      erste = await einreichen();
+    });
+
     it("prüft die Entscheidung", async () => {
       const mangel = { feature: erste.ids[0], punkt: "attribute", beschreibung: "falsch" };
       const faelle: [unknown, number, string][] = [

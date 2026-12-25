@@ -11,7 +11,7 @@ import { ApiFehler, akteurPerson, sha256Hex, type Aufrufer } from "@p2d2/core/si
 import { hasPermission } from "../../config/roles";
 
 const COOKIE = "p2d2_bearbeitung";
-/** Das Pseudonym überdauert die Sitzung, damit QS-1 eigene Beiträge erkennt. */
+/** Das Pseudonym überdauert die Sitzung, damit QS-1 eigene Beiträge ohne Anmeldung erkennt. */
 const COOKIE_TAGE = 30;
 
 const leseToken = (cookies: APIContext["cookies"]) => {
