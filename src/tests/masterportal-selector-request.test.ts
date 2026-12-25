@@ -166,17 +166,17 @@ describe("readStage", () => {
   });
 
   it("nicht ersetzter Platzhalter (Datei ohne nginx-Ersetzung) → Fehler mit Hinweis", () => {
-    expect(RAW_EDITOR_CFG.layers[LAYER_ID].wfsBase).toBe("GEOSERVER_URL/fv/ows");
+    expect(RAW_EDITOR_CFG.layers[LAYER_ID].wfsBase).toBe("GEOSERVER_URL/STAGE_WORKSPACE/ows");
     const r: any = readStage(RAW_EDITOR_CFG, LAYER_ID);
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/wfsBase.*keine absolute http\(s\)-URL.*GEOSERVER_URL/);
   });
 
-  it("andere Domain: wfsBase folgt dem Origin, Stage-Pfad fv bleibt", () => {
-    const other = served("p2d2-editor-config.json", "https://geoportal.example.org");
+  it("andere Domain und Stage: wfsBase folgt beiden", () => {
+    const other = served("p2d2-editor-config.json", "https://geoportal.example.org", "de1");
     const r: any = readStage(other, LAYER_ID);
     expect(r.ok).toBe(true);
-    expect(r.stage.wfsBase).toBe("https://geoportal.example.org/geoserver/fv/ows");
+    expect(r.stage.wfsBase).toBe("https://geoportal.example.org/geoserver/de1/ows");
   });
 });
 

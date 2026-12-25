@@ -29,6 +29,15 @@ export function stageFuerGeoPrefix(workspace: string): string {
   return Object.keys(GEO_PREFIX_EXCEPTIONS).find((stage) => GEO_PREFIX_EXCEPTIONS[stage] === workspace) ?? workspace;
 }
 
+/**
+ * Gehört ein Workspace zur Stage? "fv" und "Verwaltungsdaten_fv" gehören zu fv;
+ * ein Name ohne Stage am Ende ("Verwaltungsdaten") gehört zu main.
+ */
+export function workspacePasstZuStage(workspace: string, stage: string): boolean {
+  const ende = stageFuerGeoPrefix(workspace.slice(workspace.lastIndexOf("_") + 1));
+  return (["develop", "de1", "de2", "fv"].includes(ende) ? ende : "main") === stage;
+}
+
 export function resolveStageFromUrl(hostname: string): StageConfig {
   const host = hostname.split(":")[0].toLowerCase();
 

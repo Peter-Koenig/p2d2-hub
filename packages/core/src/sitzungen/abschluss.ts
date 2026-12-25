@@ -147,7 +147,7 @@ async function sende(k: Kontext, s: Sitzung, kennung: string, features: StandFea
       geometrie: f.geometrie,
     }),
   );
-  if (bytes(insertZuXml(k.wfst.workspace, zeilen)) > MAX_VORGANG_BYTES) {
+  if (bytes(insertZuXml(k.wfst, zeilen)) > MAX_VORGANG_BYTES) {
     throw new ApiFehler(413, "ZU_GROSS", `Zu viele Änderungen für einen Abschluss (${features.length} Features).`, { geaendert: features.length });
   }
   const [bereit] = await abfrage(

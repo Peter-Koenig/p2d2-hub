@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { geometrieZuGml, type Geometrie } from "@p2d2/core/wfst/gml";
 import { bytes, inPortionen, insertZuXml, wfstInsert, zeileZuXml } from "@p2d2/core/wfst/transaktion";
+import { workspacePasstZuStage } from "@p2d2/core";
 import { ApiFehler, beiBelegtWiederholen, fehlerAusDb, fehlerAusWfst } from "@p2d2/core/sitzungen";
 
 const CRS = 'srsName="urn:ogc:def:crs:EPSG::4326" srsDimension="2"';
@@ -48,12 +49,31 @@ describe("WFS-T-Vorgang", () => {
     expect(xml).toMatch(/^<f:k_entwurf><f:a>&lt;&amp;&gt;"&#13;<\/f:a><f:c>0<\/f:c><f:d>false<\/f:d><f:e><\/f:e><f:geom>.*<\/f:geom><\/f:k_entwurf>$/);
   });
 
+  it("nimmt den Namensraum des Workspace, außer ein anderer ist eingestellt", () => {
+    expect(insertZuXml({ workspace: "fv" }, [])).toContain('xmlns:f="urn:data-dna:govdata:fv"');
+    expect(insertZuXml({ workspace: "Verwaltungsdaten_fv", namensraum: 'urn:x"&' }, [])).toContain('xmlns:f="urn:x&quot;&amp;"');
+  });
+
+  it.each([
+    ["fv", "fv", true],
+    ["Verwaltungsdaten_fv", "fv", true],
+    ["dev", "develop", true],
+    ["Verwaltungsdaten_develop", "develop", true],
+    ["Verwaltungsdaten", "main", true],
+    ["main", "main", true],
+    ["Verwaltungsdaten", "fv", false],
+    ["Verwaltungsdaten_de1", "fv", false],
+    ["fv", "main", false],
+  ])("Workspace %s zur Stage %s: %s", (workspace, stage, passt) => {
+    expect(workspacePasstZuStage(workspace, stage)).toBe(passt);
+  });
+
   it("teilt nach Bytes auf, ohne die Reihenfolge zu ändern", () => {
     const zeilen = Array.from({ length: 50 }, (_, i) => `${i}${"ä".repeat(300)}`);
     const portionen = inPortionen(zeilen, 5000);
     expect(portionen.length).toBeGreaterThan(5);
     expect(portionen.flat()).toEqual(zeilen);
-    for (const p of portionen) expect(bytes(insertZuXml("fv", p))).toBeLessThan(5000);
+    for (const p of portionen) expect(bytes(insertZuXml({ workspace: "fv" }, p))).toBeLessThan(5000);
     expect(inPortionen(["x".repeat(9000), "y"], 5000)).toHaveLength(2);
     expect(inPortionen([])).toEqual([]);
   });

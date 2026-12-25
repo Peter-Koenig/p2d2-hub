@@ -5,12 +5,13 @@ import { ApiFehler, fehlerAusWfst } from "../sitzungen/fehler";
 import { geometrieZuGml, type Geometrie } from "./gml";
 import { buildBasicAuthHeader } from "./wfs-url";
 
-/** Schreibziel einer Stage; `workspace` ist zugleich der Teil des Namensraums. */
+/** Schreibziel einer Stage; ohne `namensraum` folgt er aus dem Workspace. */
 export interface WfstZiel {
   endpoint: string;
   username: string;
   password: string;
   workspace: string;
+  namensraum?: string;
 }
 
 export interface WfstZeile {
@@ -34,10 +35,10 @@ export function zeileZuXml(layer: string, { werte, geometrie }: WfstZeile): stri
   return `<f:${layer}>${spalten}<f:geom>${geometrieZuGml(geometrie)}</f:geom></f:${layer}>`;
 }
 
-export function insertZuXml(workspace: string, zeilenXml: readonly string[]): string {
+export function insertZuXml({ workspace, namensraum }: Pick<WfstZiel, "workspace" | "namensraum">, zeilenXml: readonly string[]): string {
   return (
     '<wfs:Transaction service="WFS" version="2.0.0" xmlns:wfs="http://www.opengis.net/wfs/2.0"' +
-    ` xmlns:f="urn:data-dna:govdata:${workspace}" xmlns:gml="http://www.opengis.net/gml/3.2">` +
+    ` xmlns:f="${xmlText(namensraum || `urn:data-dna:govdata:${workspace}`).replace(/"/g, "&quot;")}" xmlns:gml="http://www.opengis.net/gml/3.2">` +
     `<wfs:Insert>${zeilenXml.join("")}</wfs:Insert></wfs:Transaction>`
   );
 }
@@ -74,7 +75,7 @@ export async function wfstInsert(ziel: WfstZiel, zeilenXml: readonly string[], z
     antwort = await fetch(ziel.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/xml; charset=UTF-8", Authorization: buildBasicAuthHeader(ziel) },
-      body: insertZuXml(ziel.workspace, zeilenXml),
+      body: insertZuXml(ziel, zeilenXml),
       signal: AbortSignal.timeout(zeitgrenzeMs),
     });
     text = await antwort.text();

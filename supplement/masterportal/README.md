@@ -124,14 +124,15 @@ ersetzt:
 | Datei | Schlüssel | Wert in der Datei | ausgeliefert (Beispiel `ADDON_DOMAIN=udp.projekte-koenig.eu`) |
 |---|---|---|---|
 | `services-p2d2.json` | `p2d2-osm.url` | `MAPSERVER-URL/service` | `https://geoportal.udp.projekte-koenig.eu/mapserver/service` |
-| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/fv/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/fv/ows` |
+| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/STAGE_WORKSPACE/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/fv/ows` |
 
 - `MAPSERVER_URL` und `GEOSERVER_URL` leitet `05-masterportal-env.envsh` im
   Installer aus `PORTAL_BACKEND_ORIGIN` ab (`https://geoportal.${ADDON_DOMAIN}`,
   ConfigMap `masterportal-<stage>-config`). Es gibt keine neue
   Betreibervariable.
-- Der Stage-Pfad (hier `fv`) steht in der Datei; er ist je Stage-Branch richtig
-  und bei einem Merge in einen anderen Stage-Branch dort zu behalten.
+- `STAGE_WORKSPACE` ersetzt das nginx durch den Namen der Stage (`MP_STAGE`), der
+  zugleich der Workspace im GeoServer ist. Die Datei ist damit in allen
+  Stage-Branches gleich.
 - **Voraussetzung im Installer:** Das nginx ersetzt die Platzhalter bisher nur
   in den Backend-Dateien. Für diese beiden Dateien braucht es eine eigene
   `location` mit `sub_filter` (Vorschlag im Bericht zu Turn 028). Ohne sie

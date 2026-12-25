@@ -1,8 +1,8 @@
 {
-  "_comment": "Konfiguration des Add-ons p2d2FeatureEditor je Layer-ID aus services-p2d2.json (stage-spezifisch). gebieteTypeName ist der Layer der Gebiete (Sicht v_gebiete); fehlt er auf der Stage oder hat ein Thema dort keine Einträge, gilt typeName. Zoomstufen sind Portal-Stufen aus portal-config-p2d2.json (0 bis 9), nicht die Web-Mercator-Stufen des Standalone. GEOSERVER_URL ersetzt das nginx des Portals beim Ausliefern (sub_filter, Wert aus PORTAL_BACKEND_ORIGIN, README Abschnitt \"Hostnamen\").",
+  "_comment": "Konfiguration des Add-ons p2d2FeatureEditor je Layer-ID aus services-p2d2.json (stage-spezifisch). gebieteTypeName ist der Layer der Gebiete (Sicht v_gebiete); fehlt er auf der Stage oder hat ein Thema dort keine Einträge, gilt typeName. Zoomstufen sind Portal-Stufen aus portal-config-p2d2.json (0 bis 9), nicht die Web-Mercator-Stufen des Standalone. GEOSERVER_URL und STAGE_WORKSPACE ersetzt das nginx des Portals beim Ausliefern (sub_filter, Werte aus PORTAL_BACKEND_ORIGIN und MP_STAGE, README Abschnitt \"Hostnamen\").",
   "layers": {
     "p2d2-geo-containers": {
-      "wfsBase": "GEOSERVER_URL/fv/ows",
+      "wfsBase": "GEOSERVER_URL/STAGE_WORKSPACE/ows",
       "typeName": "geo-containers",
       "gebieteTypeName": "gebiete",
       "proxyPath": "/api/wfs-proxy",
