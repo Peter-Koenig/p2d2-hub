@@ -9,7 +9,7 @@ import { ladeQs2Einheiten, type Qs2Einheit } from "@p2d2/core/qs";
 import { ApiFehler } from "@p2d2/core/sitzungen";
 import { getOrigin } from "../../../lib/auth/origin-helper";
 import { protokolliere } from "../../../lib/editor/route";
-import { fristText } from "../../../lib/editor/texte";
+import { fristText, kartendatenPfad } from "../../../lib/editor/texte";
 import { leseKontext } from "../../../lib/editor/umgebung";
 import { leseQs2Aufrufer } from "../../../lib/editor/zugriff";
 import { leseFilter, qsRechte } from "../../../lib/qs";
@@ -36,7 +36,7 @@ const ARTEN = [
 ].filter((x) => x.n > 0);
 const kartendaten = [...new Map(einheiten.map((e) => [`${e.kommune}/${e.featureType}`, e])).values()].map((e) => ({
   titel: `${findeKlasse(e.featureType)?.labelMehrzahl ?? e.klasse}, ${filter.ort(e.kommune)}`,
-  url: `${getOrigin()}/api/umap/${encodeURIComponent(e.kommune)}/${e.featureType}.geojson`,
+  url: getOrigin() + kartendatenPfad(e.kommune, e.featureType),
 }));
 ---
 
@@ -81,6 +81,21 @@ const kartendaten = [...new Map(einheiten.map((e) => [`${e.kommune}/${e.featureT
       </table>
     )}
 
+    {kartendaten.length > 0 && (
+      <section class="mt-8 p-6 bg-white rounded-xl border border-gray-200" aria-labelledby="qs2-karten">
+        <h2 id="qs2-karten" class="font-poppins font-bold text-xl text-gray-900 mb-2">Kartendaten für uMap</h2>
+        <p class="text-gray-700 mb-3">Tragen Sie die Adresse einmal in uMap ein: Ebene bearbeiten, „Ausgelagerte Daten“, Format GeoJSON. Die Karte zeigt dann von selbst alles, was die erste Prüfung bestanden hat.</p>
+        {kartendaten.map((k) => (
+          <label class="block mb-3 text-sm text-gray-700">{k.titel}
+            <span class="flex gap-2">
+              <input readonly value={k.url} class="min-w-0 flex-1 border border-gray-400 rounded-md bg-gray-50 px-3 py-2" />
+              <button type="button" data-kopieren class="px-4 py-2 rounded-md border border-gray-400 bg-white" aria-label={`Adresse für ${k.titel} kopieren`}>Kopieren</button>
+            </span>
+          </label>
+        ))}
+      </section>
+    )}
+
     {waehlbar.length > 0 && (
       <form id="qs2-ankuendigung" class="mt-8 p-6 bg-white rounded-xl border border-gray-200">
         <h2 class="font-poppins font-bold text-xl text-gray-900 mb-2">Frist starten</h2>
@@ -108,21 +123,6 @@ const kartendaten = [...new Map(einheiten.map((e) => [`${e.kommune}/${e.featureT
         <p id="qs2-erfolg" role="status" class="mt-3 text-green-800 empty:hidden"></p>
         <p id="qs2-fehler" role="alert" class="mt-3 text-red-800 empty:hidden"></p>
       </form>
-    )}
-
-    {kartendaten.length > 0 && (
-      <section class="mt-8 p-6 bg-white rounded-xl border border-gray-200" aria-labelledby="qs2-karten">
-        <h2 id="qs2-karten" class="font-poppins font-bold text-xl text-gray-900 mb-2">Kartendaten für uMap</h2>
-        <p class="text-gray-700 mb-3">Tragen Sie die Adresse in uMap an einer Ebene unter „Daten aus der Ferne“ ein, Format GeoJSON. Die Karte zeigt dann von selbst alles, was die erste Prüfung bestanden hat.</p>
-        {kartendaten.map((k) => (
-          <label class="block mb-3 text-sm text-gray-700">{k.titel}
-            <span class="flex gap-2">
-              <input readonly value={k.url} class="min-w-0 flex-1 border border-gray-400 rounded-md bg-gray-50 px-3 py-2" />
-              <button type="button" data-kopieren class="px-4 py-2 rounded-md border border-gray-400 bg-white" aria-label={`Adresse für ${k.titel} kopieren`}>Kopieren</button>
-            </span>
-          </label>
-        ))}
-      </section>
     )}
   </section>
 </BaseLayout>

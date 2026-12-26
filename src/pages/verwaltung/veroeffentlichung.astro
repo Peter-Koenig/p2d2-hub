@@ -9,6 +9,7 @@ import { ApiFehler } from "@p2d2/core/sitzungen";
 import { ladeFreigaben, type Freigabe } from "@p2d2/core/veroeffentlichung";
 import { getOrigin } from "../../lib/auth/origin-helper";
 import { protokolliere } from "../../lib/editor/route";
+import { kartendatenPfad } from "../../lib/editor/texte";
 import { leseKontext } from "../../lib/editor/umgebung";
 import { kommunenVon, leseVeroeffentlichung } from "../../lib/editor/zugriff";
 import { getAllKommunen } from "../../utils/kommune-utils";
@@ -109,9 +110,9 @@ const sperrbar = KLASSEN.map((k) => ({ featureType: k.featureType, label: k.labe
         <p data-fehler role="alert" class="mt-3 text-red-800 empty:hidden"></p>
         <div data-feed class="mt-3 text-sm text-gray-700" hidden={!f.kommune.frei}>
           <p>Feed der veröffentlichten Daten: <a class="text-blue-700 underline break-all" href={`/feeds/${pfad}/${f.featureType}.atom`}>/feeds/{kommune.wpName}/{f.featureType}.atom</a></p>
-          <label class="mt-3 block">Kartendaten für uMap. Einmal an einer Ebene unter „Daten aus der Ferne“ eintragen, Format GeoJSON, danach aktualisiert sich die Karte von selbst.
+          <label class="mt-3 block">Kartendaten für uMap. Einmal in uMap eintragen (Ebene bearbeiten, „Ausgelagerte Daten“, Format GeoJSON), danach aktualisiert sich die Karte von selbst.
             <span class="flex gap-2">
-              <input readonly value={`${getOrigin()}/api/umap/${pfad}/${f.featureType}.geojson`} class={FELD} />
+              <input readonly value={getOrigin() + kartendatenPfad(kommune.wpName, f.featureType)} class={FELD} />
               <button type="button" data-kopieren class="px-4 py-2 rounded-md border border-gray-400 bg-white" aria-label={`Adresse der Kartendaten für ${f.klasse} kopieren`}>Kopieren</button>
             </span>
           </label>

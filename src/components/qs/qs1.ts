@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Erste Prüfung: Prüfliste, Mängel, Entscheidung, Spam melden
 import type { Pruefpunkt, QsAnsicht, QsEntscheidung, QsFeature, QsMangel } from "@p2d2/core/qs";
-import { PRUEFPUNKT_TEXT, ZUSTAND_TEXT } from "@/lib/editor/texte";
+import { PRUEFPUNKT_TEXT, ZUSTAND_TEXT, kartendatenPfad } from "@/lib/editor/texte";
 import { element, frage, hole } from "../editor/dom";
 import { PruefAnsicht, versionName, type PruefDaten } from "./ansicht";
-import { absatz, knopf } from "./helfer";
+import { absatz, knopf, kopiere } from "./helfer";
 
 const EIGENER_BEITRAG = {
   konto: "Dieser Beitrag kommt von Ihrem Konto. Freigeben muss ihn eine andere Person.",
@@ -149,11 +149,19 @@ export class Qs1App extends PruefAnsicht<QsAnsicht> {
     const r = await this.sende<{ zustand: string }>("/entscheidung", auftrag);
     if (!r) return;
     const text = {
-      bestanden: "Die erste Prüfung ist bestanden. Wenn die Kommune zugestimmt hat, stehen die Daten jetzt im Feed und in den Kartendaten für uMap.",
+      bestanden: "Die erste Prüfung ist bestanden. Die Daten stehen jetzt im Feed und in den Kartendaten für uMap.",
       maengel: "Die Mängel sind gespeichert. Sie stehen beim nächsten Öffnen im Editor.",
       vandalismus: "Die Änderungen sind verworfen.",
       sperre_aufgehoben: "Die Sperre ist aufgehoben.",
     }[e.ergebnis];
+    if (e.ergebnis === "bestanden") {
+      const bereich = hole("qs-kartendaten");
+      const feld = bereich.querySelector("input")!;
+      feld.value = location.origin + kartendatenPfad(this.a.kommune, this.a.featureType);
+      const kopieren = hole<HTMLButtonElement>("qs-kartendaten-kopieren");
+      kopieren.onclick = () => void kopiere(kopieren, feld);
+      bereich.hidden = false;
+    }
     this.ende("Entscheidung gespeichert", `${text} Zustand der Arbeitseinheit: ${ZUSTAND_TEXT[r.zustand] ?? r.zustand}.`, e.ergebnis === "sperre_aufgehoben");
   }
 

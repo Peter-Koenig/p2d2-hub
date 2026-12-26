@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
 // @p2d2/core — Veröffentlichte Versionen als GeoJSON, z. B. für eine uMap-Ebene
-// „Daten aus der Ferne“: ab der bestandenen ersten Prüfung, bis eine neuere sie
+// „Ausgelagerte Daten“: ab der bestandenen ersten Prüfung, bis eine neuere sie
 // besteht. Freigabe der Kommune, Zustand und Sperrvermerke berücksichtigt die
 // Sicht v_<k>_kandidat.
 import { findeKlasse } from "../klassen";

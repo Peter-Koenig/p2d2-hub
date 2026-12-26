@@ -88,6 +88,7 @@ const { stufe, status, daten, liste } = Astro.props;
         <dialog id="qs-ende" class="ed-dialog" aria-labelledby="qs-ende-titel">
           <h2 id="qs-ende-titel"></h2>
           <p id="qs-ende-text"></p>
+          <slot name="ende" />
           <div class="ed-knoepfe">
             <a id="qs-neu-laden" href="">Ansicht neu laden</a>
             <a href={liste ? `/qs/${stufe}` : "/"} class="ed-haupt" data-zurueck>{liste ? "Zur Arbeitsliste" : "Zur Startseite"}</a>

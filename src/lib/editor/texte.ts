@@ -44,3 +44,6 @@ export function abstand(iso: string): string {
 
 export const fristText = (frist: Qs2Frist | null) =>
   !frist ? "noch nicht angekündigt" : `${Date.parse(frist.endet) > Date.now() ? "endet" : "abgelaufen"} am ${zeitpunkt(frist.endet)} (${abstand(frist.endet)})`;
+
+/** Kartendaten einer Kommune und Klasse, z. B. für eine Ebene in uMap */
+export const kartendatenPfad = (kommune: string, featureType: string) => `/api/umap/${encodeURIComponent(kommune.normalize("NFC"))}/${featureType}.geojson`;
