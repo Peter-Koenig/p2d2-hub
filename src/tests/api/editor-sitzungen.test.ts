@@ -665,8 +665,8 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect((await entscheide(zweiter, bestanden(2))).body.error).toBe("EIGENER_BEITRAG");
       const [s] = await q("SELECT row_to_json(s)::text AS alles FROM wf_sessions s WHERE id = $1", [zweite.id]);
       expect(s.alles).not.toContain("zweiter");
-      // Wer den abgelehnten Vorgänger eingereicht hat, bleibt beteiligt
-      expect((await entscheide(`${pruefer}; ${erste.cookie}`, bestanden(2))).body.error).toBe("EIGENER_BEITRAG");
+      // Das Konto hat den Beitrag übernommen: Der anonyme Vorgänger sperrt seinen Browser nicht mehr
+      expect((await ruf("GET", qs(), `${pruefer}; ${erste.cookie}`)).body).toMatchObject({ eigene: null, darfEntscheiden: true });
 
       const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben", pruefer)).body;
       expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 2, nachpruefung: true });
