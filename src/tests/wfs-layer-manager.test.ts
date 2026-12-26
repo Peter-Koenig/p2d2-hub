@@ -42,7 +42,8 @@ const zeile = (thema: string, gebiet_id: number, eltern_id: number | null) => ({
 const container = (id: number, geometry: unknown = quadrat(id, 50, 1)) => ({ type: "Feature", geometry, properties: { id, name: `Bezirk ${id}`, container_type: "administrative" } });
 
 const koeln = { slug: "koeln", title: "Köln", wpName: "de-Köln", osmAdminLevels: [6, 9, 10] } as KommuneData;
-const bonn = { slug: "bonn", title: "Bonn", wpName: "de-Bonn", osmAdminLevels: [6, 9, 10] } as KommuneData;
+// Ohne Titel, wie in einer früher gespeicherten Auswahl
+const bonn = { slug: "bonn", wpName: "de-Bonn", osmAdminLevels: [6, 9, 10] } as KommuneData;
 const antwort = (features: unknown[], status = 200) =>
   new Response(JSON.stringify({ type: "FeatureCollection", features }), { status });
 

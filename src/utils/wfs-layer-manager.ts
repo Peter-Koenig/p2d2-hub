@@ -200,7 +200,9 @@ export class WFSLayerManager {
     for (const feature of container.features) {
       feature.properties = containerZeile(thema, feature.properties, bestand);
     }
-    const stufe: Stufe = { gebiet: parseGebiet(kommuneZeile(thema, kommune.title, bestand)), klasse: null };
+    // Eine früher im Browser gespeicherte Auswahl kennt den Titel noch nicht
+    const name = kommune.title || kommune.wpName.replace(/^[a-z]{2}-/, "");
+    const stufe: Stufe = { gebiet: parseGebiet(kommuneZeile(thema, name, bestand)), klasse: null };
     const gebiete = container.features.map((f) => parseGebiet(f.properties));
 
     this.daten = container;
