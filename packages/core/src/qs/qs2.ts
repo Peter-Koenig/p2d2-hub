@@ -7,6 +7,7 @@
 import { abfrage, ladeEinheit, tab, transaktion, type Kontext } from "../sitzungen/sitzung";
 import { ApiFehler } from "../sitzungen/fehler";
 import { schliesseFristen } from "../sitzungen/job";
+import { ebenenverweis, gliederungSql, ortsname } from "../umap/namen";
 import { quoteIdent } from "../workflow/utils";
 import { einheitenSql, istFeatureId, istVersion, ladeVergleich, pruefeMitglieder, textOder422 } from "./qs1";
 import type { Qs2Ansicht, Qs2Einheit, Qs2Frist } from "./typen";
@@ -34,11 +35,11 @@ function pruefe(aufrufer: Qs2Aufrufer, erlaubt: boolean): string {
 const entscheidetFuer = ({ entscheidetFuer: e }: Qs2Aufrufer, wpName: string) =>
   e === "alle" || e.some((n) => n.normalize("NFC") === wpName.normalize("NFC"));
 
-const qs2Sql = (k: Kontext) => `${einheitenSql(
+const qs2Sql = (k: Kontext, spalten = "", verbunden = "") => `${einheitenSql(
   k,
   `f.demodaten, r.beginnt_am, r.endet_am, r.url,
-   (SELECT count(*)::int FROM ${tab(k, "wf_qs_maengel")} q WHERE q.feature_type = e.feature_type AND q.einheit_id = e.einheit_id AND q.erledigt_am IS NULL) AS einwaende`,
-  `LEFT JOIN ${tab(k, "wf_fristen")} r ON r.feature_type = e.feature_type AND r.einheit_id = e.einheit_id AND r.version_nr = v.version_nr`,
+   (SELECT count(*)::int FROM ${tab(k, "wf_qs_maengel")} q WHERE q.feature_type = e.feature_type AND q.einheit_id = e.einheit_id AND q.erledigt_am IS NULL) AS einwaende${spalten}`,
+  `LEFT JOIN ${tab(k, "wf_fristen")} r ON r.feature_type = e.feature_type AND r.einheit_id = e.einheit_id AND r.version_nr = v.version_nr ${verbunden}`,
 )} WHERE e.state = 'qs2_ausstehend'`;
 
 const frist = (z: any): Qs2Frist | null =>
@@ -47,9 +48,10 @@ const frist = (z: any): Qs2Frist | null =>
 export async function ladeQs2Einheiten(k: Kontext, aufrufer: Qs2Aufrufer, filter: { kommune?: string | null; klasse?: string | null } = {}): Promise<Qs2Einheit[]> {
   pruefe(aufrufer, aufrufer.darfAnkuendigen || aufrufer.darfMelden || aufrufer.entscheidetFuer.length > 0);
   await schliesseFristen(k);
+  const g = gliederungSql(k);
   const zeilen = await abfrage(
     k,
-    `${qs2Sql(k)} AND ($1::text IS NULL OR normalize(k.wp_name::text) = normalize($1::text)) AND ($2::text IS NULL OR e.feature_type = $2::text)
+    `${qs2Sql(k, `, f.datenlizenz, u.karte, u.ebene, ${g.spalten}`, `${g.verbunden} LEFT JOIN ${tab(k, "wf_umap_ebenen")} u ON u.feature_type = e.feature_type AND u.einheit_id = e.einheit_id`)} AND ($1::text IS NULL OR normalize(k.wp_name::text) = normalize($1::text)) AND ($2::text IS NULL OR e.feature_type = $2::text)
       ORDER BY r.endet_am NULLS FIRST, v.created_at, e.einheit_id LIMIT ${MAX_EINHEITEN}`,
     [filter.kommune ?? null, filter.klasse ?? null],
   );
@@ -66,6 +68,9 @@ export async function ladeQs2Einheiten(k: Kontext, aufrufer: Qs2Aufrufer, filter
     demodaten: z.demodaten,
     frist: frist(z),
     einwaende: z.einwaende,
+    ort: ortsname({ bezeichnung: z.bezeichnung, ebene: z.gliederung, adminLevel: z.admin_level }),
+    datenlizenz: z.datenlizenz,
+    umap: z.karte && ebenenverweis(z.karte, z.ebene),
   }));
 }
 

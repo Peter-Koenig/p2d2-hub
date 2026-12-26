@@ -164,6 +164,11 @@ export interface Qs2Einheit {
   /** `null`: noch nicht angekündigt */
   frist: Qs2Frist | null;
   einwaende: number;
+  /** Mit Gliederungsebene, z. B. „Friedhof Deutz“ */
+  ort: string;
+  datenlizenz: string | null;
+  /** Verweis auf die eigene Ebene in der uMap, `null` ohne uMap oder bis zum nächsten Lauf */
+  umap: string | null;
 }
 
 export interface Qs2Einwand {

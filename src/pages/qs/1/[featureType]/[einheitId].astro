@@ -3,10 +3,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: Prüfansicht der ersten Prüfung (QS-1)
 import Pruefansicht from "../../../../components/qs/Pruefansicht.astro";
+import { istUmapLink } from "@p2d2/core/umap";
+import { P2D2_UMAP_LINK } from "astro:env/server";
 import { ladePruefDaten, qsRechte } from "../../../../lib/qs";
 
 const { status, daten } = await ladePruefDaten(Astro);
 Astro.response.status = status;
+const eigeneUmap = istUmapLink(P2D2_UMAP_LINK);
 ---
 
 <Pruefansicht stufe={1} status={status} daten={daten} liste={qsRechte(Astro).qs1}>
@@ -21,7 +24,7 @@ Astro.response.status = status;
       <ul id="qs-maengel-liste"></ul>
       <button type="button" id="qs-mangel-neu" class="ed-link">Mangel an der ganzen Arbeitseinheit eintragen</button>
     </section>
-    <p class="ed-klein">„Bestanden“ veröffentlicht die Daten sofort im Feed und in den Kartendaten für uMap.</p>
+    <p class="ed-klein">„Bestanden“ veröffentlicht die Daten sofort im Feed und in {eigeneUmap ? "der uMap" : "den Kartendaten für uMap"}.</p>
     <label class="ed-feld"><span>Kommentar zur Entscheidung (freiwillig)</span><textarea name="kommentar" maxlength="500" rows="2"></textarea></label>
   </form>
 
@@ -34,9 +37,15 @@ Astro.response.status = status;
   </Fragment>
 
   <div slot="ende" id="qs-kartendaten" hidden>
-    <label class="ed-feld"><span>Adresse der Kartendaten für uMap</span><input readonly /></label>
-    <button type="button" id="qs-kartendaten-kopieren" class="ed-link">Adresse kopieren</button>
-    <p class="ed-klein">Einmal in uMap eintragen: Ebene bearbeiten, „Ausgelagerte Daten“, Format GeoJSON. Danach holt sich die Karte jeden neuen Stand selbst.</p>
+    {eigeneUmap
+      ? <p>In der uMap erscheint in etwa einer Minute eine eigene Ebene. Den Verweis und einen Text für die OSM-Gruppe finden Sie dann unter „Zweite Prüfung“.</p>
+      : (
+        <>
+          <label class="ed-feld"><span>Adresse der Kartendaten für uMap</span><input readonly /></label>
+          <button type="button" id="qs-kartendaten-kopieren" class="ed-link">Adresse kopieren</button>
+          <p class="ed-klein">Einmal in uMap eintragen: Ebene bearbeiten, „Ausgelagerte Daten“, Format GeoJSON. Danach holt sich die Karte jeden neuen Stand selbst.</p>
+        </>
+      )}
   </div>
 
   <Fragment slot="dialoge">

@@ -84,6 +84,10 @@
       "types": "./dist/feed/index.d.ts",
       "import": "./dist/feed/index.js"
     },
+    "./umap": {
+      "types": "./dist/umap/index.d.ts",
+      "import": "./dist/umap/index.js"
+    },
     "./sitzungen": {
       "types": "./dist/sitzungen/index.d.ts",
       "import": "./dist/sitzungen/index.js"

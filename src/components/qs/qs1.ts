@@ -149,17 +149,20 @@ export class Qs1App extends PruefAnsicht<QsAnsicht> {
     const r = await this.sende<{ zustand: string }>("/entscheidung", auftrag);
     if (!r) return;
     const text = {
-      bestanden: "Die erste Prüfung ist bestanden. Die Daten stehen jetzt im Feed und in den Kartendaten für uMap.",
+      bestanden: "Die erste Prüfung ist bestanden. Die Daten stehen jetzt im Feed.",
       maengel: "Die Mängel sind gespeichert. Sie stehen beim nächsten Öffnen im Editor.",
       vandalismus: "Die Änderungen sind verworfen.",
       sperre_aufgehoben: "Die Sperre ist aufgehoben.",
     }[e.ergebnis];
     if (e.ergebnis === "bestanden") {
       const bereich = hole("qs-kartendaten");
-      const feld = bereich.querySelector("input")!;
-      feld.value = location.origin + kartendatenPfad(this.a.kommune, this.a.featureType);
-      const kopieren = hole<HTMLButtonElement>("qs-kartendaten-kopieren");
-      kopieren.onclick = () => void kopiere(kopieren, feld);
+      // Mit eigener uMap steht hier nur ein Hinweis
+      const feld = bereich.querySelector("input");
+      if (feld) {
+        feld.value = location.origin + kartendatenPfad(this.a.kommune, this.a.featureType);
+        const kopieren = hole<HTMLButtonElement>("qs-kartendaten-kopieren");
+        kopieren.onclick = () => void kopiere(kopieren, feld);
+      }
       bereich.hidden = false;
     }
     this.ende("Entscheidung gespeichert", `${text} Zustand der Arbeitseinheit: ${ZUSTAND_TEXT[r.zustand] ?? r.zustand}.`, e.ergebnis === "sperre_aufgehoben");
