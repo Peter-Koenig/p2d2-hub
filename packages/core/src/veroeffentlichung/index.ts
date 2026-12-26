@@ -175,11 +175,11 @@ function alsObjekt(klasse: FeatureKlasse, z: any): SperrObjekt {
   };
 }
 
-/** Die jüngsten zuerst */
+/** Die jüngsten zuerst; die automatischen für Namen ohne Sterbedatum sind zu viele für die Liste, die Suche findet sie. */
 export async function ladeSperrvermerke(k: Kontext, wpName: string, featureType: string): Promise<Sperrvermerk[]> {
   const klasse = klasseVon(featureType);
   const { id } = await ladeKommune(k, wpName);
-  const zeilen = await abfrage(k, objekteSql(k, klasse, "s.feature_id IS NOT NULL ORDER BY s.erfasst_am DESC", LISTE), [id]);
+  const zeilen = await abfrage(k, objekteSql(k, klasse, "s.feature_id IS NOT NULL AND s.erfasst_von <> 'system:ohne_sterbedatum' ORDER BY s.erfasst_am DESC", LISTE), [id]);
   return zeilen.map((z) => ({ ...alsObjekt(klasse, z), attribute: z.attribute, grund: z.grund, erfasst: new Date(z.erfasst_am).toISOString() }));
 }
 

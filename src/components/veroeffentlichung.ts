@@ -196,7 +196,11 @@ export async function verbindeSperrvermerke(): Promise<void> {
       const { objekte } = await rufeApi<{ objekte: SperrObjekt[] }>("GET", adresse(`/suche?text=${encodeURIComponent(text)}`));
       stand(objekte.length === 0 ? "Nichts gefunden." : objekte.length === 50 ? "Die ersten 50 Treffer. Bitte genauer suchen, wenn das Objekt fehlt." : objekte.length === 1 ? "1 Treffer" : `${objekte.length} Treffer`);
       hole("sv-treffer").replaceChildren(
-        ...objekte.map((o) => zeile(o, [], o.gesperrt ? absatz("schon gesperrt", "text-sm") : knopf("Sperren", () => void sperre(o), { "aria-label": `${o.titel ?? "Objekt"} sperren` }))),
+        ...objekte.map((o) =>
+          o.gesperrt
+            ? zeile(o, ["Schon gesperrt, ganz oder teilweise"], knopf("Aufheben", () => void hebeAuf(o), { "aria-label": `Sperrvermerk für ${o.titel ?? "Objekt"} aufheben` }))
+            : zeile(o, [], knopf("Sperren", () => void sperre(o), { "aria-label": `${o.titel ?? "Objekt"} sperren` })),
+        ),
       );
     } catch (f) {
       stand("");
