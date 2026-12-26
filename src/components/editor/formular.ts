@@ -34,7 +34,7 @@ export class Formular {
     const elemente: HTMLElement[] = hinweise.map((text) => element("p", { class: "ed-hinweis" }, text));
     for (const a of oeffentlich) if (a.name in f.properties) elemente.push(this.#feld(f, a));
     if (gesperrt.length > 0) {
-      elemente.push(element("p", { class: "ed-klein" }, `Durch die Verwaltung gesperrt: ${gesperrt.map((a) => a.label).join(", ")}`));
+      elemente.push(element("p", { class: "ed-klein" }, `Nicht öffentlich und hier nicht bearbeitbar: ${gesperrt.map((a) => a.label).join(", ")}`));
     }
     return elemente;
   }
