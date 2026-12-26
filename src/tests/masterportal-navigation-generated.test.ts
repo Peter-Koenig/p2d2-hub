@@ -47,7 +47,9 @@ describe("js/navigation.js (erzeugt)", () => {
       const oben = { gebiet: kommune, klasse: null };
       const folge = m.klickfolge(oben, friedhof);
       return {
-        cql: [m.einstiegCql("friedhoefe", "de-L'x"), m.ebeneCql("friedhoefe", 9)],
+        cql: m.bestandCql("friedhoefe", "de-L'x"),
+        leer: m.containerZeile("friedhoefe", { id: 3, name: "Leer" }, []),
+        kommune: m.kommuneZeile("friedhoefe", "Bonn", []),
         folge,
         texte: folge?.schritte.map(m.schrittText),
         ziele: folge?.schritte.map((s) => m.schrittZiel(friedhof, s)),

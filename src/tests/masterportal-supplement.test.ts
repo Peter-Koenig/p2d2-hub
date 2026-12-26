@@ -449,11 +449,8 @@ describe("addons/", () => {
       const names = files.map((f) => f.slice(ADDONS.length + 1)).sort();
       expect(names).toEqual([
         "p2d2FeatureEditor/index.js",
-        "p2d2FeatureEditor/js/clickFlow.js",
         "p2d2FeatureEditor/js/editorConfig.js",
         "p2d2FeatureEditor/js/editorDialog.js",
-        "p2d2FeatureEditor/js/editorProjection.js",
-        "p2d2FeatureEditor/js/editorUrl.js",
         "p2d2FeatureEditor/js/gebietFlow.js",
       ]);
     });
@@ -534,6 +531,7 @@ describe("p2d2-editor-config.json ↔ services-p2d2.json", () => {
     for (const [id, c] of layers) {
       expect(c.wfsBase, id).toBe("GEOSERVER_URL/STAGE_WORKSPACE/ows");
       expect(c.typeName, id).toBe("geo-containers");
+      expect(c.gebieteTypeName, id).toBe("gebiete");
       expect(c.proxyPath, id).toBe("/api/wfs-proxy");
     }
   });

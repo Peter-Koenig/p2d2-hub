@@ -17,7 +17,6 @@ import {
   readStage,
   selectionRequest,
 } from "../../supplement/masterportal/addons/p2d2Selector/js/wfsRequest.js";
-import { quoteCql as editorQuoteCql } from "../../supplement/masterportal/addons/p2d2FeatureEditor/js/editorUrl.js";
 
 const RES = resolve(__dirname, "../../supplement/masterportal/portal/resources");
 const readJson = (name: string): any => JSON.parse(readFileSync(resolve(RES, name), "utf8"));
@@ -43,9 +42,8 @@ const innerOf = (url: string, proxyPath = STAGE.proxyPath) => {
 };
 
 describe("quoteCql und buildCql", () => {
-  it("quoteCql verdoppelt Hochkommata wie im p2d2FeatureEditor", () => {
-    for (const v of ["fr-Côte-d'Ivoire", "a''b", "ohne", "'"]) expect(quoteCql(v)).toBe(editorQuoteCql(v));
-    expect(quoteCql("fr-Côte-d'Ivoire")).toBe("fr-Côte-d''Ivoire");
+  it("quoteCql verdoppelt jedes Hochkomma", () => {
+    expect(["fr-Côte-d'Ivoire", "ohne", "'"].map(quoteCql)).toEqual(["fr-Côte-d''Ivoire", "ohne", "''"]);
   });
 
   it("Köln/Friedhöfe ergibt das CQL des Standalone (wfs-layer-manager.ts)", () => {
@@ -159,7 +157,7 @@ describe("readStage", () => {
     const r = readStage({ layers: { [LAYER_ID]: { wfsBase: "https://x/ows", typeName: " " } } }, LAYER_ID);
     expect(r).toEqual({
       ok: false,
-      error: "p2d2-editor-config: layers.p2d2-geo-containers.typeName, proxyPath fehlt oder ist leer",
+      error: "p2d2-editor-config: layers.p2d2-geo-containers.typeName, gebieteTypeName, proxyPath fehlt oder ist leer",
     });
     const q = readStage({ layers: { [LAYER_ID]: { ...STAGE, wfsBase: "https://x/ows?a=1" } } }, LAYER_ID);
     expect(q.ok).toBe(false);

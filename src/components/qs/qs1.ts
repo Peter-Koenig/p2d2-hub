@@ -7,6 +7,11 @@ import { element, frage, hole } from "../editor/dom";
 import { PruefAnsicht, versionName, type PruefDaten } from "./ansicht";
 import { absatz, knopf } from "./helfer";
 
+const EIGENER_BEITRAG = {
+  konto: "Dieser Beitrag kommt von Ihrem Konto. Freigeben muss ihn eine andere Person.",
+  browser: "Dieser Beitrag wurde in diesem Browser ohne Anmeldung bearbeitet. Freigeben kann ihn deshalb nur eine andere Person in ihrem eigenen Browser, egal welches Konto hier angemeldet ist.",
+};
+
 export class Qs1App extends PruefAnsicht<QsAnsicht> {
   #entscheiden = false;
   #maengel: QsMangel[] = [];
@@ -21,7 +26,7 @@ export class Qs1App extends PruefAnsicht<QsAnsicht> {
     if (a.zustand === "gesperrt") angaben.push(absatz("Die Arbeitseinheit ist nach Meldungen gesperrt, bis die Prüfung entscheidet.", "ed-hinweis"));
     if (a.meldungen > 0) angaben.push(absatz(a.meldungen === 1 ? "1 Person hat den Beitrag als Spam gemeldet." : `${a.meldungen} Personen haben den Beitrag als Spam gemeldet.`, "ed-hinweis"));
     if (a.vorbelastet) angaben.push(absatz("Ein früherer Beitrag derselben Herkunft wurde als Vandalismus verworfen.", "ed-hinweis"));
-    if (a.eigene) angaben.push(absatz("Dieser Beitrag kommt von Ihrem Konto oder wurde ohne Anmeldung in diesem Browser bearbeitet. Darüber entscheidet eine andere Person, damit immer vier Augen prüfen.", "ed-hinweis"));
+    if (a.eigene) angaben.push(absatz(EIGENER_BEITRAG[a.eigene], "ed-hinweis"));
     if (a.maengel.length > 0) {
       if (this.#maengel.length > 0) {
         angaben.push(absatz("Nachprüfung: Die offenen Mängel der vorigen Prüfung stehen unten in der Mängelliste."));

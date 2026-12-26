@@ -4,15 +4,15 @@
 import { describe, expect, it } from "vitest";
 import {
   auswahlFuer,
-  ebeneCql,
+  bestandCql,
+  containerZeile,
   ebenenHinweis,
   editorAdresse,
   editorFenster,
-  einstiegCql,
   gebietAmZeiger,
   kartenText,
   klickfolge,
-  layerFehlt,
+  kommuneZeile,
   parseGebiet,
   rolle,
   schritteHier,
@@ -112,25 +112,38 @@ describe("parseGebiet", () => {
   });
 });
 
-describe("Abfragen", () => {
-  it("fragt den Einstieg und eine Ebene ab", () => {
-    expect(einstiegCql("friedhoefe", "de-Köln")).toBe(
-      "thema='friedhoefe' AND wp_name='de-Köln' AND ist_kommune=true",
-    );
-    expect(ebeneCql("friedhoefe", 9)).toBe("thema='friedhoefe' AND (gebiet_id=9 OR eltern_id=9)");
+describe("Abfrage des Bestands", () => {
+  it("fragt die Gebiete mit Objekten, maskiert Hochkommata und weist leere Werte zurück", () => {
+    expect(bestandCql("friedhoefe", "de-Köln")).toBe("thema='friedhoefe' AND wp_name='de-Köln' AND anzahl>0");
+    expect(bestandCql("x' OR 1=1 --", "de-L'Haÿ")).toBe("thema='x'' OR 1=1 --' AND wp_name='de-L''Haÿ' AND anzahl>0");
+    expect(() => bestandCql("", "de-Köln")).toThrow(TypeError);
+  });
+});
+
+describe("Container und Bestand", () => {
+  const bestand = [
+    zeile(9, 512, "Nordfriedhof", [klasse("grab", "Gräber", 8740, { weiter: true })]),
+    zeile(512, null, "Köln", [klasse("grab", "Gräber", 47122, { weiter: true })], { ist_kommune: true, ebene: "Kommune" }),
+  ];
+
+  it("nimmt die Zeile des Bestands, sonst eine ohne Objekte", () => {
+    expect(containerZeile("friedhoefe", { id: 9, name: "Alter Nordfriedhof" }, bestand)).toBe(bestand[0]);
+    expect(parseGebiet(containerZeile("friedhoefe", { id: 10, name: "Friedhof Lövenich", admin_name: "Lövenich" }, bestand))).toMatchObject({
+      gebietId: 10, bezeichnung: "Lövenich", anzahl: 0, klassen: [], istKommune: false,
+    });
+    const namen = [{ id: 11, name: "Friedhof A", admin_name: null }, { id: 12, name: "", admin_name: "" }];
+    expect(namen.map((c) => parseGebiet(containerZeile("friedhoefe", c, [])).bezeichnung)).toEqual(["Friedhof A", "Gebiet 12"]);
   });
 
-  it("maskiert Hochkommata und weist ungültige Werte zurück", () => {
-    expect(einstiegCql("x' OR 1=1 --", "de-L'Haÿ")).toBe(
-      "thema='x'' OR 1=1 --' AND wp_name='de-L''Haÿ' AND ist_kommune=true",
-    );
-    expect(() => einstiegCql("", "de-Köln")).toThrow(TypeError);
-    expect(() => ebeneCql("friedhoefe", "9 OR 1=1" as unknown as number)).toThrow(TypeError);
-  });
-
-  it("erkennt eine Stage ohne den Layer, andere Fehler nicht", () => {
-    expect([400, 404].every(layerFehlt)).toBe(true);
-    expect([200, 401, 403, 500, 502].some(layerFehlt)).toBe(false);
+  it("behandelt eine Kommune ohne Bestand wie jede andere", () => {
+    expect(kommuneZeile("friedhoefe", "Köln", bestand)).toBe(bestand[1]);
+    const bonn = parseGebiet(kommuneZeile("friedhoefe", "Bonn", []));
+    expect(bonn).toMatchObject({ bezeichnung: "Bonn", istKommune: true, anzahl: 0, klassen: [] });
+    const friedhof = parseGebiet(containerZeile("friedhoefe", { id: 1, name: "Alter Friedhof" }, []));
+    const stufe = { gebiet: bonn, klasse: null };
+    expect([rolle(stufe, friedhof), kartenText(stufe, friedhof), klickfolge(stufe, friedhof)?.text]).toEqual([
+      "leer", "Alter Friedhof", "Hier gibt es nichts zu bearbeiten.",
+    ]);
   });
 });
 
@@ -207,6 +220,7 @@ describe("Karte", () => {
     expect(ebenenHinweis(start, [leer, nordfriedhof])).toBe("Friedhof in der Karte wählen");
     expect(ebenenHinweis(start, [leer])).toBe("Hier gibt es nichts zu bearbeiten.");
     expect(ebenenHinweis(ab(mitRest, "grab"), [leer])).toBe("");
+    expect(ebenenHinweis(start, [])).toBe("Für diese Auswahl gibt es noch keine Gebiete.");
   });
 });
 

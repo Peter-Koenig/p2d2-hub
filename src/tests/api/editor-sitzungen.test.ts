@@ -73,7 +73,7 @@ const PRUEFLISTE = Object.fromEntries(PRUEFPUNKTE.map((p) => [p, true]));
 
 // ------------------------------------------------------------------ Testdaten
 
-interface Einheit { klasse: string; id: number; anzahl: number; state: string; head: number; qs: number | null; frei: number | null }
+interface Einheit { klasse: string; id: number; anzahl: number; state: string; head: number; qs: number | null; frei: number | null; kandidat: number | null }
 const TABELLEN: Record<string, { tabelle: string; fk: string }> = {
   grabflur: { tabelle: "p2d2_grabflure", fk: "grabflur_id" },
   grab: { tabelle: "p2d2_graeber", fk: "grab_id" },
@@ -82,7 +82,7 @@ let flure: Einheit, klein: Einheit, gross: Einheit;
 let verwaltung: string, fremd: string, andereKommune: string, ohneRolle: string;
 
 async function einheit(bedingung: string): Promise<Einheit> {
-  const [e] = await q(`SELECT e.feature_type AS klasse, e.einheit_id AS id, n.anzahl, e.state, e.head_version_nr AS head, e.qs_version_nr AS qs, e.freigegeben_version_nr AS frei
+  const [e] = await q(`SELECT e.feature_type AS klasse, e.einheit_id AS id, n.anzahl, e.state, e.head_version_nr AS head, e.qs_version_nr AS qs, e.freigegeben_version_nr AS frei, e.kandidat_version_nr AS kandidat
     FROM wf_arbeitseinheiten e JOIN (SELECT einheit_id, count(*)::int AS anzahl FROM wf_einheit_mitglieder GROUP BY 1) n USING (einheit_id)
     WHERE ${bedingung} LIMIT 1`);
   const [{ belegt }] = await q("SELECT count(*)::int AS belegt FROM wf_sessions WHERE einheit_id = $1 AND state IN ('active', 'paused')", [e.id]);
@@ -114,7 +114,7 @@ async function aufraeumen(): Promise<void> {
         const einheiten = `{${[flure, klein, gross].filter(Boolean).map((e) => e.id).join(",")}}`;
         await tx.unsafe("DELETE FROM wf_protokoll WHERE created_by = $1 OR created_by LIKE $2 OR (created_by IN ('system:meldungen', 'system:job', 'system:feed') AND (details->>'einheit_id')::int = ANY ($3::text::int[]))", [AKTEUR, `%#${AKTEUR}-%`, einheiten]);
         for (const e of [flure, klein, gross].filter(Boolean)) {
-          await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei] as any[]);
+          await tx.unsafe("UPDATE wf_arbeitseinheiten SET state = $2, head_version_nr = $3, qs_version_nr = $4, freigegeben_version_nr = $5, kandidat_version_nr = $6 WHERE einheit_id = $1", [e.id, e.state, e.head, e.qs, e.frei, e.kandidat] as any[]);
         }
       });
       geoeffnet.clear();
@@ -380,7 +380,12 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect(r.body).toEqual({ versionNr: 2, geaendert: ungueltig.length, zustand: "qs2_ausstehend" });
       const [v] = await q("SELECT v.herkunft_attribute, w.pruefliste FROM p2d2_grabflure_versionen v JOIN wf_versionen w USING (session_id) WHERE v.session_id = $1 AND v.grabflur_id = $2", [id, ungueltig[0]]);
       expect(v).toEqual({ herkunft_attribute: { geom: "osm" }, pruefliste: Object.fromEntries(ABSCHLUSSPUNKTE.map((p) => [p, true])) });
-      expect((await oeffnen(flure, verwaltung)).body.error).toBe("ZUSTAND_UNZULAESSIG");
+
+      // In der zweiten Prüfung weiter zu bearbeiten; nach einem Abbruch steht sie wieder dort
+      const wieder = await oeffnen(flure, verwaltung);
+      expect(wieder.status).toBe(201);
+      expect((await ruf("DELETE", pfad(wieder.body.sessionId), verwaltung)).status).toBeLessThan(300);
+      expect(await q("SELECT state FROM wf_arbeitseinheiten WHERE einheit_id = $1", [flure.id])).toEqual([{ state: "qs2_ausstehend" }]);
     });
   });
 
@@ -588,14 +593,14 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       expect((await ruf("GET", "/api/qs/1/aufgaben", verwaltung)).body.error).toBe("KEIN_RECHT");
       expect((await entscheide(verwaltung, bestanden(1))).body.error).toBe("KEIN_RECHT");
       const { aufgaben } = (await ruf("GET", "/api/qs/1/aufgaben?klasse=grab&kommune=de-K%C3%B6ln", pruefer)).body;
-      expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 1, geaendert: 2, anzahl: klein.anzahl, eigene: false, nachpruefung: false, vorbelastet: false, meldungen: 0 });
+      expect(aufgaben.find((a: any) => a.einheitId === klein.id)).toMatchObject({ versionNr: 1, geaendert: 2, anzahl: klein.anzahl, eigene: null, nachpruefung: false, vorbelastet: false, meldungen: 0 });
       expect((await ruf("GET", "/api/qs/1/aufgaben?kommune=de-Bonn", pruefer)).body.aufgaben).toEqual([]);
     });
 
     it("stellt geänderte Objekte dem freigegebenen Stand gegenüber", async () => {
       expect((await ruf("GET", qs(), null)).status).toBe(401);
       const { body } = await ruf("GET", qs(), pruefer);
-      expect(body).toMatchObject({ versionNr: 1, vergleichVersionNr: 0, kommentar: "Bitte prüfen", darfEntscheiden: true, eigene: false, maengel: [], pruefpunkte: [...PRUEFPUNKTE] });
+      expect(body).toMatchObject({ versionNr: 1, vergleichVersionNr: 0, kommentar: "Bitte prüfen", darfEntscheiden: true, eigene: null, maengel: [], pruefpunkte: [...PRUEFPUNKTE] });
       const [umbenannt, verschoben] = erste.ids.map((id) => body.geaendert.find((f: any) => f.id === id));
       expect(body.geaendert).toHaveLength(2);
       expect(umbenannt).toMatchObject({ titel: "T1", geaendert: { geometrie: false, attribute: ["grabnummer"] }, neu: { attribute: { grabnummer: "T1" } }, masse: { verschiebungM: null } });
@@ -612,7 +617,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
 
     it("erzwingt das Vier-Augen-Prinzip", async () => {
       const selbst = `${pruefer}; ${erste.cookie}`;
-      expect((await ruf("GET", qs(), selbst)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
+      expect((await ruf("GET", qs(), selbst)).body).toMatchObject({ eigene: "browser", darfEntscheiden: false });
       for (const body of [bestanden(1), { versionNr: 1, ergebnis: "vandalismus" }, { versionNr: 1, ergebnis: "maengel", maengel: [{ feature: null, punkt: "attribute", beschreibung: "x" }] }]) {
         const r = await entscheide(selbst, body);
         expect([r.status, r.body.error]).toEqual([403, "EIGENER_BEITRAG"]);
@@ -624,9 +629,9 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       await aufraeumen();
       const { cookie } = await einreichen(zweiter);
       const browser = cookie.split("; ").at(-1);
-      expect((await ruf("GET", qs(), cookie)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
-      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: true, darfEntscheiden: false });
-      expect((await ruf("GET", qs(), `${pruefer}; ${browser}`)).body).toMatchObject({ eigene: false, darfEntscheiden: true });
+      expect((await ruf("GET", qs(), cookie)).body).toMatchObject({ eigene: "konto", darfEntscheiden: false });
+      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: "konto", darfEntscheiden: false });
+      expect((await ruf("GET", qs(), `${pruefer}; ${browser}`)).body).toMatchObject({ eigene: null, darfEntscheiden: true });
       await aufraeumen();
       erste = await einreichen();
     });
@@ -656,7 +661,7 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       // Angemeldet, aber im offenen Modus: Das Konto wird auch ohne das Cookie erkannt
       const zweite = await einreichen(zweiter);
       expect(zweite.versionNr).toBe(2);
-      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: true, maengel });
+      expect((await ruf("GET", qs(), zweiter)).body).toMatchObject({ eigene: "konto", maengel });
       expect((await entscheide(zweiter, bestanden(2))).body.error).toBe("EIGENER_BEITRAG");
       const [s] = await q("SELECT row_to_json(s)::text AS alles FROM wf_sessions s WHERE id = $1", [zweite.id]);
       expect(s.alles).not.toContain("zweiter");
@@ -892,6 +897,32 @@ describe.skipIf(!URL_BASIS)("Sitzungs-API", () => {
       await ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr: 2, ergebnis: "bestanden", checkliste: PRUEFLISTE });
       expect((await ruf("GET", qs2(), osm)).body).toMatchObject({ versionNr: 2, frist: null, einwaende: [] });
       expect(await imFeed()).toMatchObject([{ version_nr: 1 }, { version_nr: 2 }]);
+    });
+
+    it("bleibt bearbeitbar; die geprüfte Fassung gilt, bis eine neue die erste Prüfung bestanden hat", async () => {
+      await inDieQs2();
+      const seite = async () => String((await ruf("GET", `/editor/friedhoefe/grab/${klein.id}`, null)).body);
+      const urteil = (versionNr: number, rest: object) => ruf("POST", `/api/qs/1/grab/${klein.id}/entscheidung`, pruefer, { versionNr, ...rest });
+      expect(await seite()).toMatch(/bleiben veröffentlicht[\s\S]*Bearbeitung starten/);
+
+      const s = await token(null);
+      expect(await aufKarte()).toBe(true);
+      expect((await ruf("DELETE", pfad(s.id), s.cookie)).status).toBeLessThan(300);
+      expect(await zustand()).toBe("qs2_ausstehend");
+
+      const zweite = await einreichen();
+      expect([zweite.versionNr, await zustand(), await aufKarte()]).toEqual([2, "qs1_ausstehend", true]);
+      const gesperrt = await seite();
+      expect(gesperrt).toContain("wartet ein Beitrag auf die erste Prüfung");
+      expect(gesperrt).not.toContain("Bearbeitung starten");
+      expect((await ruf("GET", `/api/qs/1/grab/${klein.id}`, pruefer)).body).toMatchObject({ versionNr: 2, vergleichVersionNr: 1 });
+      expect((await urteil(2, { ergebnis: "vandalismus" })).body).toEqual({ zustand: "qs2_ausstehend" });
+      expect([await aufKarte(), await imFeed()]).toEqual([true, [{ version_nr: 1, anlass: "erste_pruefung" }]]);
+
+      const dritte = await einreichen();
+      expect((await urteil(dritte.versionNr, { ergebnis: "bestanden", checkliste: PRUEFLISTE })).body).toEqual({ zustand: "qs2_ausstehend" });
+      expect((await imFeed()).map((f) => f.version_nr)).toEqual([1, dritte.versionNr]);
+      expect((await ruf("GET", qs2(), osm)).body).toMatchObject({ versionNr: dritte.versionNr, vergleichVersionNr: 0 });
     });
   });
 

@@ -9,7 +9,7 @@
 
 /**
  * Wirft einen TypeError mit Pfadangabe.
- * @param {string} path Pfad des Schlüssels, z. B. "layers.x.zoom.padding".
+ * @param {string} path Pfad des Schlüssels, z. B. "layers.x.editor.windowFeatures".
  * @param {string} expected Beschreibung des erwarteten Werts.
  * @returns {never} Wirft immer.
  */
@@ -54,31 +54,6 @@ function requireString (obj, key, path) {
 }
 
 /**
- * @param {Object} obj Objekt.
- * @param {string} key Schlüssel.
- * @param {string} path Pfad für die Fehlermeldung.
- * @param {{min?: number, integer?: boolean, positive?: boolean}} [rule] Zusatzregeln.
- * @returns {number} Endliche Zahl.
- */
-function requireNumber (obj, key, path, rule = {}) {
-    const v = obj[key];
-
-    if (typeof v !== "number" || !Number.isFinite(v)) {
-        fail(`${path}.${key}`, "eine endliche Zahl");
-    }
-    if (rule.integer && !Number.isInteger(v)) {
-        fail(`${path}.${key}`, "eine ganze Zahl");
-    }
-    if (rule.positive && v <= 0) {
-        fail(`${path}.${key}`, "größer als 0");
-    }
-    if (rule.min !== undefined && v < rule.min) {
-        fail(`${path}.${key}`, `mindestens ${rule.min}`);
-    }
-    return v;
-}
-
-/**
  * Prüft die Konfiguration eines Layers.
  * @param {Object} c Layer-Konfiguration.
  * @param {string} path Pfad für Fehlermeldungen.
@@ -90,23 +65,12 @@ function validateLayer (c, path) {
     if (wfsBase.includes("?")) {
         fail(`${path}.wfsBase`, "eine URL ohne Query");
     }
-    requireString(c, "typeName", path);
-    requireString(c, "proxyPath", path);
-    requireNumber(c, "checkTimeoutMs", path, {integer: true, positive: true});
-
-    const children = requireObject(c, "children", path),
-        cPath = `${path}.children`;
-
-    requireNumber(children, "level", cPath, {integer: true, min: 0});
-    requireString(children, "separator", cPath);
-    if (!Array.isArray(children.prefixFields) || children.prefixFields.length === 0 ||
-        !children.prefixFields.every(f => typeof f === "string" && f.trim() !== "")) {
-        fail(`${cPath}.prefixFields`, "eine nichtleere Liste nichtleerer Strings");
+    for (const key of ["typeName", "gebieteTypeName", "proxyPath"]) {
+        requireString(c, key, path);
     }
 
     const editor = requireObject(c, "editor", path);
 
-    requireString(editor, "windowNamePrefix", `${path}.editor`);
     // Der Editor braucht window.opener für seine Cross-Window-Events
     // (src/utils/cross-window-events.ts: isMainWindow ist !window.opener).
     // noopener/noreferrer würden den opener kappen.
@@ -114,35 +78,10 @@ function validateLayer (c, path) {
         fail(`${path}.editor.windowFeatures`, "ohne noopener und noreferrer");
     }
 
-    const zoom = requireObject(c, "zoom", path),
-        zPath = `${path}.zoom`;
+    const texts = requireObject(c, "texts", path);
 
-    requireNumber(zoom, "padding", zPath, {min: 0});
-    requireNumber(zoom, "durationMs", zPath, {min: 0});
-    requireNumber(zoom, "minZoom", zPath, {min: 0});
-    requireNumber(zoom, "maxZoom", zPath, {min: 0});
-    if (zoom.maxZoom < zoom.minZoom) {
-        fail(`${zPath}.maxZoom`, "mindestens minZoom");
-    }
-
-    const info = requireObject(c, "info", path),
-        iPath = `${path}.info`;
-
-    if (!Array.isArray(info.fields) || info.fields.length === 0) {
-        fail(`${iPath}.fields`, "eine nichtleere Liste");
-    }
-    info.fields.forEach((f, i) => {
-        if (!isObject(f)) {
-            fail(`${iPath}.fields[${i}]`, "ein Objekt");
-        }
-        requireString(f, "key", `${iPath}.fields[${i}]`);
-        requireString(f, "label", `${iPath}.fields[${i}]`);
-    });
-
-    const texts = requireObject(info, "texts", iPath);
-
-    for (const key of ["noChildren", "popupBlocked", "checkTimeout", "checkFailed", "openEditor", "close"]) {
-        requireString(texts, key, `${iPath}.texts`);
+    for (const key of ["popupBlocked", "openEditor", "close"]) {
+        requireString(texts, key, `${path}.texts`);
     }
 }
 

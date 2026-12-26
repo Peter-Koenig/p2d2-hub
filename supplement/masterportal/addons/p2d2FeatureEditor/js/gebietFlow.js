@@ -6,7 +6,7 @@
 // hat, entscheidet p2d2Selector (Getter gebietKlick, gemeinsame Logik mit dem
 // Standalone); hier werden Treffer gesammelt und Schritte ausgeführt.
 //
-// Ablauftest: src/tests/masterportal-gebiet-flow.test.ts
+// Ablauftest: src/tests/masterportal-selector-gebiete.test.ts
 
 /**
  * Treffer am Klickpunkt, getrennt nach Fläche und Zeichnung: Beschriftungen
@@ -51,7 +51,7 @@ export function createGebietFlow ({openWindow, zoomTo, showChoice}) {
      * @returns {void}
      */
     function run (result, step, layerConfig) {
-        const {texts} = layerConfig.info;
+        const {texts} = layerConfig;
 
         // Zuerst das Fenster: Nur als direkte Folge des Klicks lässt der Browser es zu.
         const opened = openWindow(step.url, step.fenster, layerConfig.editor.windowFeatures);
@@ -84,7 +84,7 @@ export function createGebietFlow ({openWindow, zoomTo, showChoice}) {
                     title: result.titel,
                     text: result.text,
                     choices: result.schritte.map(step => ({text: step.text, run: () => run(result, step, layerConfig)})),
-                    close: layerConfig.info.texts.close
+                    close: layerConfig.texts.close
                 });
             }
         }

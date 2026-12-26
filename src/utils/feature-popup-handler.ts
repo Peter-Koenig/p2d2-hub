@@ -5,25 +5,15 @@
 // Ein Klick auf ein Gebiet zoomt darauf und öffnet das Editor-Fenster, dort wird
 // bei Bedarf das Teilgebiet gewählt. Bei mehreren Möglichkeiten fragt ein Dialog
 // (Logik in @p2d2/core/navigation).
-// Container aus `geo-containers` (Themen ohne Gebiete) zeigen nur ihre Angaben.
 // Inhalte des Dialogs entstehen nur über textContent.
 
 import type { Map as OLMap, MapBrowserEvent } from "ol";
-import type { FeatureLike } from "ol/Feature";
 import { klickfolge, schrittText, schrittZiel } from "@p2d2/core/navigation";
 import type { Gebiet, Klickfolge, Schritt } from "@p2d2/core/navigation";
 import { registerEditorWindow } from "./cross-window-events";
 import { FENSTER } from "./fenster";
 import { gebietVon } from "./wfs-layer-manager";
 import type { WFSLayerManager } from "./wfs-layer-manager";
-
-/** Eigenschaften eines Containers aus geo-containers. */
-interface ContainerEigenschaften {
-  name: string;
-  container_type: string;
-  wp_name: string;
-  osm_admin_level: number;
-}
 
 const TITEL_ID = "feature-popup-titel";
 /** Dauer von fadeOut in feature-popup.css */
@@ -59,38 +49,24 @@ export class FeaturePopupHandler {
 
   public initializeClickHandler(): void {
     this.map.on("click", (event) => {
-      const feature = this.treffer(event);
-      const gebiet = feature && gebietVon(feature);
-      if (gebiet) {
-        this.klickAufGebiet(gebiet);
-      } else if (feature) {
-        this.klickAufContainer(feature);
-      }
+      const gebiet = this.treffer(event);
+      if (gebiet) this.klickAufGebiet(gebiet);
     });
     this.map.on("pointermove", (event) => {
       if (!event.dragging) {
-        const feature = this.treffer(event);
+        const gebiet = this.treffer(event);
         const viewport = this.map.getViewport();
-        viewport.style.cursor = feature ? "pointer" : "";
+        viewport.style.cursor = gebiet ? "pointer" : "";
         // Name auch dort, wo für die Beschriftung kein Platz ist
-        viewport.title = (feature && gebietVon(feature)?.bezeichnung) ?? "";
+        viewport.title = gebiet?.bezeichnung ?? "";
       }
     });
   }
 
-  /** Gebiet oder Container am Zeiger. */
-  private treffer(event: MapBrowserEvent): FeatureLike | null {
-    if (this.manager.getAnsicht().stufe) {
-      return this.manager.gebietBei(event.coordinate, event.pixel);
-    }
-    return (
-      this.map
-        .getFeaturesAtPixel(event.pixel)
-        .find((f) => typeof f.get("container_type") === "string") ?? null
-    );
+  private treffer(event: MapBrowserEvent): Gebiet | null {
+    const feature = this.manager.gebietBei(event.coordinate, event.pixel);
+    return feature && gebietVon(feature);
   }
-
-  // --- Gebiete ---
 
   private klickAufGebiet(gebiet: Gebiet): void {
     const { stufe } = this.manager.getAnsicht();
@@ -117,28 +93,6 @@ export class FeaturePopupHandler {
       ...schritte.map((schritt) =>
         this.schrittKnopf(schrittText(schritt), () => this.fuehreAus(gebiet, schritt)),
       ),
-    );
-  }
-
-  // --- Container ohne Gebiete ---
-
-  private klickAufContainer(feature: FeatureLike): void {
-    this.showInfoPopup(feature.getProperties() as ContainerEigenschaften);
-    const extent = feature.getGeometry()?.getExtent();
-    if (extent) this.map.getView().fit(extent, { padding: [30, 30, 30, 30], duration: 300, maxZoom: 18 });
-  }
-
-  private showInfoPopup(props: ContainerEigenschaften): void {
-    const angaben = [
-      ["Typ", props.container_type],
-      ["Wikipedia", props.wp_name],
-      ["Admin Level", String(props.osm_admin_level)],
-    ].map(([name, wert]) => element("p", "", element("strong", "", `${name}:`), ` ${wert}`));
-
-    this.zeigeDialog(
-      props.name,
-      element("div", "popup-info", ...angaben),
-      element("div", "popup-error", element("p", "", "Keine Details verfügbar.")),
     );
   }
 

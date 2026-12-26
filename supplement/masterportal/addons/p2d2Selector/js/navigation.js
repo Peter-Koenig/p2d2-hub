@@ -84,29 +84,36 @@ export function parseGebiet(eigenschaften) {
     };
 }
 // --- Abfragen --------------------------------------------------------------
-/** Felder der Einstiegsabfrage; die Geometrie folgt mit {@link ebeneCql}. */
-export const EINSTIEG_FELDER = "thema,gebiet_id,eltern_id,ebene,bezeichnung,ist_kommune,anzahl,klassen";
+/** Felder der Abfrage {@link bestandCql}; die Geometrie liefern die Container. */
+export const BESTAND_FELDER = "thema,gebiet_id,eltern_id,ebene,bezeichnung,ist_kommune,anzahl,klassen";
 function cqlText(wert, feld) {
     return `'${text(wert, feld).replace(/'/g, "''")}'`;
 }
-/** CQL für die Kommune eines Themas; kein Treffer = Thema ohne Gebiete. */
-export function einstiegCql(thema, wpName) {
-    return `thema=${cqlText(thema, "thema")} AND wp_name=${cqlText(wpName, "wp_name")} AND ist_kommune=true`;
+/** CQL für die Gebiete eines Themas, in denen es Objekte gibt, und die Kommune selbst. */
+export function bestandCql(thema, wpName) {
+    return `thema=${cqlText(thema, "thema")} AND wp_name=${cqlText(wpName, "wp_name")} AND anzahl>0`;
+}
+const ohneObjekte = (thema, gebietId, bezeichnung, istKommune) => ({
+    thema,
+    gebiet_id: gebietId,
+    eltern_id: null,
+    ebene: istKommune ? "Kommune" : "Gebiet",
+    bezeichnung,
+    ist_kommune: istKommune,
+    anzahl: 0,
+    klassen: "[]",
+});
+/** Zeile der Kommune: aus dem Bestand, sonst ohne Objekte. */
+export function kommuneZeile(thema, name, bestand) {
+    return bestand.find((z) => z.ist_kommune === true) ?? ohneObjekte(thema, 0, name, true);
 }
 /**
- * CQL für ein Gebiet mit seinen Kindern. Eine Abfrage je Ebene, damit sich die
- * Ansicht ohne weiteren Zustand neu laden lässt.
+ * Zeile eines Containers: aus dem Bestand, sonst ohne Objekte. `gebiet_id` ist die
+ * `id` des Containers; heißen kann er wie in v_gebiete (admin_name vor name).
  */
-export function ebeneCql(thema, gebietId) {
-    const id = ganzzahl(gebietId, "gebiet_id");
-    return `thema=${cqlText(thema, "thema")} AND (gebiet_id=${id} OR eltern_id=${id})`;
-}
-/**
- * Stages ohne den Layer `gebiete` antworten mit 400 (GeoServer) oder 404. Dort
- * gilt wie für Themen ohne Einträge die Anzeige über `geo-containers`.
- */
-export function layerFehlt(httpStatus) {
-    return httpStatus === 400 || httpStatus === 404;
+export function containerZeile(thema, container, bestand) {
+    return (bestand.find((z) => z.gebiet_id === container.id) ??
+        ohneObjekte(thema, container.id, container.admin_name || container.name || `Gebiet ${container.id}`, false));
 }
 // --- Auswahl ---------------------------------------------------------------
 /** Klassen, die zählen: alle oder nur die gemerkte. */
@@ -207,10 +214,14 @@ export function kartenText({ klasse }, gebiet) {
 }
 /** Hinweis neben der Überschrift: was in der Karte gewählt werden kann. */
 export function ebenenHinweis(stufe, kinder) {
-    if (kinder.some((g) => auswahlFuer(g, stufe.klasse).length > 0)) {
-        return `${kinder[0].ebene} in der Karte wählen`;
+    const wahl = kinder.find((g) => auswahlFuer(g, stufe.klasse).length > 0);
+    if (wahl) {
+        return `${wahl.ebene} in der Karte wählen`;
     }
-    return schritteHier(stufe).length > 0 ? "" : LEER;
+    if (schritteHier(stufe).length > 0) {
+        return "";
+    }
+    return kinder.length > 0 ? LEER : "Für diese Auswahl gibt es noch keine Gebiete.";
 }
 /**
  * `gebiet_id` unter dem Zeiger. Zuerst zählt die Fläche, bei Überlappung die

@@ -16,6 +16,14 @@ export const ZUSTAND_TEXT: Record<string, string> = {
   gesperrt: "gesperrt",
 };
 
+/** Warum eine Arbeitseinheit gerade nicht zu bearbeiten ist */
+export const sperrText = (zustand: string) =>
+  zustand === "qs1_ausstehend"
+    ? "Hier wartet ein Beitrag auf die erste Prüfung. Sobald darüber entschieden ist, geht das Bearbeiten wieder."
+    : zustand === "gesperrt"
+      ? "Der letzte Beitrag wurde mehrfach gemeldet. Bearbeiten geht wieder, sobald die Prüfung darüber entschieden hat."
+      : "In diesem Zustand ist die Arbeitseinheit nicht zu bearbeiten.";
+
 export const PRUEFPUNKT_TEXT: Record<Pruefpunkt, { kurz: string; frage: string }> = {
   kein_spam: { kurz: "Sinnlos oder Werbung", frage: "Keine sinnlosen, beleidigenden oder werblichen Änderungen?" },
   zuordnung: { kurz: "Falsch zugeordnet", frage: "Liegen alle Objekte in der Arbeitseinheit und passen dorthin?" },

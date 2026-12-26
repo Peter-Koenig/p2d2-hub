@@ -20,6 +20,12 @@ export type Pruefpunkt = (typeof PRUEFPUNKTE)[number];
 export const QS_ERGEBNISSE = ["bestanden", "maengel", "vandalismus", "sperre_aufgehoben"] as const;
 export type QsErgebnis = (typeof QS_ERGEBNISSE)[number];
 
+/**
+ * Eigener Beitrag: ansehen ja, entscheiden nein (Vier-Augen-Prinzip). „browser“ heißt:
+ * ohne Anmeldung in diesem Browser bearbeitet, das Konto ist also unbekannt.
+ */
+export type EigenerBeitrag = "konto" | "browser" | null;
+
 export interface QsAufgabe {
   featureType: string;
   klasse: string;
@@ -34,8 +40,7 @@ export interface QsAufgabe {
   geaendert: number;
   anzahl: number;
   meldungen: number;
-  /** Eigener Beitrag: ansehen ja, entscheiden nein (Vier-Augen-Prinzip) */
-  eigene: boolean;
+  eigene: EigenerBeitrag;
   /** Vom selben Pseudonym wurde schon ein Beitrag als Vandalismus verworfen */
   vorbelastet: boolean;
   /** Eine frühere Version wurde mit Mängeln abgelehnt */
@@ -103,7 +108,7 @@ export interface QsAnsicht extends QsVergleich {
   darfEntscheiden: boolean;
   /** Mit Prüfrecht, auch beim eigenen Beitrag */
   darfOeffnen: boolean;
-  eigene: boolean;
+  eigene: EigenerBeitrag;
   /** Beides nur mit Prüfrecht, sonst `false` und 0 */
   vorbelastet: boolean;
   meldungen: number;

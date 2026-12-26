@@ -22,6 +22,8 @@ export interface EinheitAngaben {
   bezeichnung: string;
   wpName: string;
   zustand: string;
+  /** Der Zustand lässt eine neue Bearbeitung zu, oder es läuft schon eine. */
+  bearbeitbar: boolean;
   anzahl: number;
   /** Von der Kommune veröffentlicht; Voraussetzung für den offenen Modus */
   freigegeben: boolean;
@@ -124,6 +126,7 @@ export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType:
   try {
     const [e] = await k.db.unsafe(
       `SELECT e.bezeichnung, e.state, k.wp_name, m.n, ST_AsGeoJSON(e.gebiet, 9) AS grenze,
+              e.state = 'in_bearbeitung' OR EXISTS (SELECT 1 FROM ${tab(k, "wf_uebergaenge")} WHERE von = e.state AND nach = 'in_bearbeitung') AS bearbeitbar,
               coalesce(f.kommune_frei, false) AS frei,
               ARRAY[ST_XMin(b.box), ST_YMin(b.box), ST_XMax(b.box), ST_YMax(b.box)] AS ausdehnung
          FROM ${tab(k, "wf_arbeitseinheiten")} e
@@ -148,6 +151,7 @@ export async function ladeEinheitAngaben(k: Kontext, thema: string, featureType:
       bezeichnung: e.bezeichnung,
       wpName: e.wp_name,
       zustand: e.state,
+      bearbeitbar: e.bearbeitbar,
       anzahl: e.n,
       freigegeben: e.frei,
       grenze: e.grenze && JSON.parse(e.grenze),

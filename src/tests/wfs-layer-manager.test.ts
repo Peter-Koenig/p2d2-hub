@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 p2d2 Contributors
 // SPDX-License-Identifier: EUPL-1.2
-// Ablauf der Hauptkarte mit nachgebildetem WFS: Einstieg, Ebenen, Rückfall auf geo-containers.
+// Ablauf der Hauptkarte mit nachgebildetem WFS: Container jeder Kommune, dazu die Angaben zu Objekten.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import View from "ol/View";
 import type { Map as OLMap } from "ol";
@@ -23,9 +23,9 @@ const quadrat = (x: number, y: number, seite: number) => ({
   type: "Polygon",
   coordinates: [[[x, y], [x + seite, y], [x + seite, y + seite], [x, y + seite], [x, y]]],
 });
-const zeile = (thema: string, gebiet_id: number, eltern_id: number | null, geometry: unknown) => ({
+const zeile = (thema: string, gebiet_id: number, eltern_id: number | null) => ({
   type: "Feature",
-  geometry,
+  geometry: null,
   properties: {
     thema,
     gebiet_id,
@@ -39,9 +39,10 @@ const zeile = (thema: string, gebiet_id: number, eltern_id: number | null, geome
     ]),
   },
 });
-const container = { type: "Feature", geometry: quadrat(6, 50, 1), properties: { name: "Bezirk", container_type: "administrative" } };
+const container = (id: number, geometry: unknown = quadrat(id, 50, 1)) => ({ type: "Feature", geometry, properties: { id, name: `Bezirk ${id}`, container_type: "administrative" } });
 
-const koeln = { slug: "koeln", wpName: "de-Köln", osmAdminLevels: [6, 9, 10] } as KommuneData;
+const koeln = { slug: "koeln", title: "Köln", wpName: "de-Köln", osmAdminLevels: [6, 9, 10] } as KommuneData;
+const bonn = { slug: "bonn", title: "Bonn", wpName: "de-Bonn", osmAdminLevels: [6, 9, 10] } as KommuneData;
 const antwort = (features: unknown[], status = 200) =>
   new Response(JSON.stringify({ type: "FeatureCollection", features }), { status });
 
@@ -79,7 +80,7 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", () => {});
   vi.stubGlobal("document", {
     getElementById: () => ({
-      dataset: { categoryMap: JSON.stringify({ baume: { containerType: "administrative" } }) },
+      dataset: { categoryMap: JSON.stringify(Object.fromEntries(["baume", "fahrradstaender", "friedhoefe"].map((k) => [k, { containerType: "administrative" }]))) },
     }),
   });
   vi.stubGlobal("fetch", async (url: string, { signal }: { signal: AbortSignal }) => {
@@ -99,54 +100,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Manager mit Zugriff auf die gezeichneten Features. */
+function manager() {
+  const map = karte();
+  let source!: { getFeatures(): FeatureLike[] };
+  map.addLayer = (layer) => {
+    source = (layer as unknown as { getSource(): typeof source }).getSource();
+  };
+  const m = new WFSLayerManager(map);
+  return Object.assign(m, { gezeichnet: () => source.getFeatures() });
+}
+
 describe("WFSLayerManager", () => {
-  it("zeigt Kommune und erste Gliederung mit einer Abfrage je Ebene", async () => {
-    wfs = (_typ, cql) =>
-      cql.includes("ist_kommune=true")
-        ? antwort([zeile("fahrradstaender", 1, null, null)])
-        : antwort([zeile("fahrradstaender", 1, null, quadrat(6, 50, 2)), zeile("fahrradstaender", 2, 1, quadrat(6, 50, 1))]);
-    const manager = new WFSLayerManager(karte());
+  it("zeigt in jeder Kommune alle Container, mit und ohne Objekte", async () => {
+    wfs = (typ, cql) => {
+      if (typ === "geo-containers") return antwort([container(2), container(3)]);
+      return antwort(cql.includes("de-Köln") ? [zeile("fahrradstaender", 1, null), zeile("fahrradstaender", 2, 1)] : []);
+    };
+    const m = manager();
+    const bild = () => m.gezeichnet().map((f) => gebietVon(f)!).map((g) => [g.gebietId, g.bezeichnung, g.anzahl]);
     mapState.setSelectedKommune(koeln);
     mapState.setSelectedCategory("fahrradstaender");
     await ruhe();
-
     expect(abfragen).toEqual([
-      "gebiete: thema='fahrradstaender' AND wp_name='de-Köln' AND ist_kommune=true",
-      "gebiete: thema='fahrradstaender' AND (gebiet_id=1 OR eltern_id=1)",
-    ]);
-    expect(manager.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Stadtbezirk in der Karte wählen" });
-    expect(manager.getAnsicht().stufe).toMatchObject({ gebiet: { gebietId: 1 }, klasse: null });
-  });
-
-  it.each([
-    ["ohne Einträge", () => antwort([])],
-    ["ohne den Layer", () => antwort([], 400)],
-  ])("zeigt Themen %s wie bisher aus geo-containers", async (_fall, gebiete) => {
-    wfs = (typ) => (typ === "gebiete" ? gebiete() : antwort([container]));
-    const manager = new WFSLayerManager(karte());
-    mapState.setSelectedKommune(koeln);
-    mapState.setSelectedCategory("baume");
-    await ruhe();
-
-    expect(abfragen[1]).toBe(
       "geo-containers: wp_name='de-Köln' AND container_type='administrative' AND osm_admin_level=9",
-    );
-    expect(manager.getAnsicht()).toEqual({ status: "bereit", stufe: null, hinweis: "" });
+      "gebiete: thema='fahrradstaender' AND wp_name='de-Köln' AND anzahl>0",
+    ]);
+    expect(bild()).toEqual([[2, "Gebiet 2", 5], [3, "Bezirk 3", 0]]);
+    expect(m.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Stadtbezirk in der Karte wählen", stufe: { gebiet: { gebietId: 1 }, klasse: null } });
+
+    mapState.setSelectedKommune(bonn);
+    mapState.setSelectedCategory("fahrradstaender");
+    await ruhe();
+    expect(abfragen.slice(-2).map((a) => a.replace("de-Bonn", "de-Köln"))).toEqual(abfragen.slice(0, 2));
+    expect(bild()).toEqual([[2, "Bezirk 2", 0], [3, "Bezirk 3", 0]]);
+    expect(m.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Hier gibt es nichts zu bearbeiten.", stufe: { gebiet: { bezeichnung: "Bonn" } } });
   });
 
-  it("weist auf eine leere Auswahl und auf Fehler hin", async () => {
+  it("weist auf eine leere Auswahl und auf Fehler beider Abfragen hin", async () => {
     wfs = () => antwort([]);
-    const manager = new WFSLayerManager(karte());
+    const m = manager();
     mapState.setSelectedKommune(koeln);
     mapState.setSelectedCategory("baume");
     await ruhe();
-    expect(manager.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Für diese Auswahl gibt es noch keine Gebiete." });
+    expect(m.getAnsicht()).toMatchObject({ status: "bereit", hinweis: "Für diese Auswahl gibt es noch keine Gebiete." });
 
     vi.spyOn(console, "error").mockImplementation(() => {});
-    wfs = () => antwort([], 500);
-    mapState.setSelectedCategory("fahrradstaender");
-    await ruhe();
-    expect(manager.getAnsicht()).toMatchObject({ status: "fehler", stufe: null });
+    for (const [kategorie, kaputt] of [["fahrradstaender", "gebiete"], ["friedhoefe", "geo-containers"]]) {
+      wfs = (typ) => (typ === kaputt ? antwort([], 500) : antwort([]));
+      mapState.setSelectedCategory(kategorie);
+      await ruhe();
+      expect(m.getAnsicht(), kaputt).toMatchObject({ status: "fehler", stufe: null });
+    }
     vi.restoreAllMocks();
   });
 
@@ -154,47 +159,36 @@ describe("WFSLayerManager", () => {
     let spaet!: (response: Response) => void;
     wfs = (typ, cql) => {
       if (cql.includes("'friedhoefe'")) return new Promise((fertig) => (spaet = fertig));
-      return typ === "gebiete" ? antwort([]) : antwort([container]);
+      return antwort(typ === "gebiete" ? [] : [container(2)]);
     };
-    const manager = new WFSLayerManager(karte());
+    const m = manager();
     mapState.setSelectedKommune(koeln);
     mapState.setSelectedCategory("friedhoefe");
     mapState.setSelectedCategory("baume");
     await ruhe();
-    spaet(antwort([zeile("friedhoefe", 1, null, null)]));
+    spaet(antwort([zeile("friedhoefe", 1, null)]));
     await ruhe();
-    expect(manager.getAnsicht()).toEqual({ status: "bereit", stufe: null, hinweis: "" });
+    expect(m.getAnsicht()).toMatchObject({ status: "bereit", stufe: { gebiet: { thema: "baume" } } });
   });
 
   it("wählt am Zeiger die Fläche, nicht die Beschriftung eines Nachbarn", async () => {
-    wfs = (_typ, cql) =>
-      cql.includes("ist_kommune=true")
-        ? antwort([zeile("fahrradstaender", 1, null, null)])
-        : antwort([
-            zeile("fahrradstaender", 1, null, quadrat(0, 0, 10)),
-            zeile("fahrradstaender", 2, 1, quadrat(0, 0, 4)),
-            zeile("fahrradstaender", 3, 1, quadrat(4, 0, 4)),
-            zeile("fahrradstaender", 4, 1, quadrat(1, 1, 1)),
-          ]);
-    const map = karte();
-    let source!: { getFeatures(): FeatureLike[] };
-    map.addLayer = (layer) => {
-      source = (layer as unknown as { getSource(): typeof source }).getSource();
-    };
-    const manager = new WFSLayerManager(map);
+    wfs = (typ) => antwort(typ === "gebiete" ? [] : [container(2, quadrat(0, 0, 4)), container(3, quadrat(4, 0, 4)), container(4, quadrat(1, 1, 1))]);
+    const m = manager();
     mapState.setSelectedKommune(koeln);
     mapState.setSelectedCategory("fahrradstaender");
     await ruhe();
 
     const grad = 111319.49;
-    const bei = (x: number, y: number) =>
-      gebietVon(manager.gebietBei([x * grad, y * grad], [0, 0])!)?.gebietId;
+    const bei = (x: number, y: number) => {
+      const feature = m.gebietBei([x * grad, y * grad], [0, 0]);
+      return feature && gebietVon(feature)?.gebietId;
+    };
     // Beschriftung von Gebiet 3 ragt über alles
-    beschriftung = source.getFeatures().filter((f) => gebietVon(f)?.gebietId === 3);
+    beschriftung = m.gezeichnet().filter((f) => gebietVon(f)?.gebietId === 3);
     expect(bei(3, 3)).toBe(2);
     expect(bei(1.5, 1.5)).toBe(4);
     expect(bei(9, 9)).toBe(3);
     beschriftung = [];
-    expect(bei(9, 9)).toBe(1);
+    expect(bei(9, 9)).toBeNull();
   });
 });

@@ -16,7 +16,7 @@ import baseState from "../../supplement/masterportal/addons/p2d2Selector/store/s
 import { readStage } from "../../supplement/masterportal/addons/p2d2Selector/js/wfsRequest.js";
 import { ROLLE, TEXT } from "../../supplement/masterportal/addons/p2d2Selector/js/gebiete.js";
 import { collectHits, createGebietFlow } from "../../supplement/masterportal/addons/p2d2FeatureEditor/js/gebietFlow.js";
-import { showChoiceDialog, showInfoDialog } from "../../supplement/masterportal/addons/p2d2FeatureEditor/js/editorDialog.js";
+import { showChoiceDialog } from "../../supplement/masterportal/addons/p2d2FeatureEditor/js/editorDialog.js";
 
 const LAYER_ID = "p2d2-geo-containers";
 const RES = resolve(__dirname, "../../supplement/masterportal/portal/resources");
@@ -32,34 +32,30 @@ const quadrat = (x: number, y: number, seite: number) => ({
 const klasse = (feature_type: string, mehrzahl: string, anzahl: number, einheit_id: number | null) => ({
   feature_type, label: "Objekt", mehrzahl, anzahl, weiter: einheit_id === null, einheit_id, zustand: null, rest: [],
 });
-const zeile = (gebiet_id: number, eltern_id: number | null, ebene: string, bezeichnung: string, klassen: any[], geometry: unknown) => ({
+const zeile = (gebiet_id: number, eltern_id: number | null, ebene: string, bezeichnung: string, klassen: any[]) => ({
   type: "Feature",
   id: `gebiete.${gebiet_id}`,
-  geometry,
+  geometry: null,
   properties: {
     thema: "friedhoefe", wp_name: "de-Köln", gebiet_id, eltern_id, ebene, bezeichnung,
     ist_kommune: eltern_id === null, anzahl: klassen.reduce((n, k) => n + k.anzahl, 0), klassen: JSON.stringify(klassen),
   },
 });
-const KOELN = [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, null)];
-const NORD = zeile(9, 512, "Friedhof", "Nordfriedhof", [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, 2)], quadrat(1, 1, 3));
-const EBENEN: Record<string, unknown[]> = {
-  "gebiet_id=512": [
-    NORD,
-    zeile(512, null, "Kommune", "Köln", KOELN, quadrat(0, 0, 10)),
-    zeile(10, 512, "Friedhof", "Leerfriedhof", [], quadrat(5, 5, 2)),
-  ],
-  "gebiet_id=9": [NORD, zeile(3596, 9, "Grabflur", "Nordfriedhof-006D", [klasse("grab", "Gräber", 32, 167)], quadrat(1, 1, 1))],
-};
+const BESTAND = [
+  zeile(512, null, "Kommune", "Köln", [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, null)]),
+  zeile(9, 512, "Friedhof", "Nordfriedhof", [klasse("grab", "Gräber", 40, null), klasse("grabflur", "Grabflure", 3, 2)]),
+];
+const container = (id: number, name: string, geometry: unknown) => ({ type: "Feature", id: `geo-containers.${id}`, geometry, properties: { id, name, admin_name: null } });
+const CONTAINER = [container(10, "Leerfriedhof", quadrat(5, 5, 2)), container(9, "Neuer Nordfriedhof", quadrat(1, 1, 3))];
 
 type Antwort = { status?: number; features?: unknown[] };
-const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>, stageKeys = {}) => {
+const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>, focusedSlug = "koeln") => {
   const state: any = {
     ...baseState,
     selection: SELECTION,
-    stage: { ...(readStage(CONFIG, LAYER_ID) as any).stage, ...stageKeys },
+    stage: (readStage(CONFIG, LAYER_ID) as any).stage,
     // Zoom auf die Kommune prüfen die Tests zu applySelection
-    focusedSlug: "koeln",
+    focusedSlug,
   };
   const abfragen: string[] = [];
   const source = new VectorSource();
@@ -81,23 +77,25 @@ const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>
     focusDurationMs: 300,
   } as any);
   const alerts: any[] = [];
+  const fokus: string[] = [];
   const context: any = {
     state,
-    rootGetters: { "Maps/mode": "2D" },
+    rootGetters: { "Maps/mode": "2D", "Modules/Login/loggedIn": false } as Record<string, unknown>,
     commit: (type: string, payload: unknown) => (mutations as any)[type](state, payload),
     dispatch: (type: string, payload: any) => {
       if (type === "Alerting/addSingleAlert") alerts.push(payload);
+      else if (type === "Modules/P2d2Crs/setLocalCrs") fokus.push(payload);
       else actions[type.replace("Modules/P2d2Selector/", "")](context, payload);
     },
   };
-  const get = (name: string) => (getters as any)[name](state);
+  const get = (name: string) => (getters as any)[name](state, {}, {}, context.rootGetters);
   const lade = async () => {
     await new Promise((r) => setTimeout(r, 0));
     source.loadFeatures([-1e8, -1e8, 1e8, 1e8], 10, getProjection("EPSG:3857")!);
     await new Promise((r) => setTimeout(r, 0));
   };
   const waehle = async (kategorieSlug: string) => {
-    context.dispatch("select", state.kommuneSlug ? { kategorieSlug } : { kommuneSlug: "koeln" });
+    context.dispatch("select", state.kommuneSlug ? { kategorieSlug } : { kommuneSlug: focusedSlug });
     if (state.kategorieSlug !== kategorieSlug) context.dispatch("select", { kategorieSlug });
     await lade();
   };
@@ -116,13 +114,11 @@ const welt = (wfs: (typeName: string, cql: string) => Antwort | Promise<Antwort>
     flow.handle(get("gebietKlick")(hits), layerConfig);
     await lade();
   };
-  return { state, source, layer, view, abfragen, alerts, context, get, lade, waehle, klick, fenster, dialoge, blockiere: () => (blockiert = true) };
+  return { state, source, layer, view, abfragen, alerts, fokus, context, get, lade, waehle, klick, fenster, dialoge, blockiere: () => (blockiert = true) };
 };
 const gebiete = (typeName: string, cql: string): Antwort => {
-  if (typeName !== "gebiete") return { features: [{ type: "Feature", geometry: quadrat(0, 0, 1), properties: { name: "Container" } }] };
-  if (!cql.startsWith("thema='friedhoefe'")) return {};
-  if (cql.includes("ist_kommune=true")) return { features: [zeile(512, null, "Kommune", "Köln", KOELN, null)] };
-  return { features: EBENEN[Object.keys(EBENEN).find((k) => cql.includes(k))!] };
+  if (typeName === "geo-containers") return { features: CONTAINER };
+  return { features: cql === "thema='friedhoefe' AND wp_name='de-Köln' AND anzahl>0" ? BESTAND : [] };
 };
 
 let errorSpy: ReturnType<typeof vi.spyOn>;
@@ -132,20 +128,19 @@ beforeEach(() => {
 afterEach(() => errorSpy.mockRestore());
 
 describe("Gebiete: Kommune, Friedhof, Editor", () => {
-  it("zeigt Kommune und Gliederung, fragt am Friedhof nach und öffnet den Editor", async () => {
+  it("zeigt die Friedhöfe, fragt am Friedhof nach und öffnet den Editor", async () => {
     const w = welt(gebiete);
     await w.waehle("friedhoefe");
 
     expect(w.abfragen).toEqual([
-      "gebiete: thema='friedhoefe' AND wp_name='de-Köln' AND ist_kommune=true",
-      "gebiete: thema='friedhoefe' AND (gebiet_id=512 OR eltern_id=512)",
+      "gebiete: thema='friedhoefe' AND wp_name='de-Köln' AND anzahl>0",
+      "geo-containers: wp_name='de-Köln' AND container_type='cemetery' AND osm_admin_level=8",
     ]);
     expect(w.source.getFeatures().map((f) => [f.get(ROLLE), f.get(TEXT)]).sort()).toEqual([
-      ["aktuell", "Köln\n40 Gräber\n3 Grabflure"],
       ["gebiet", "Nordfriedhof\n40 Gräber\n3 Grabflure"],
       ["leer", "Leerfriedhof"],
     ]);
-    expect(w.state).toMatchObject({ layerStatus: "ready", featureCount: 3, gebietHinweis: "Friedhof in der Karte wählen" });
+    expect(w.state).toMatchObject({ layerStatus: "ready", featureCount: 2, gebietHinweis: "Friedhof in der Karte wählen" });
     expect(w.layer.setDeclutter).toHaveBeenCalledWith(true);
     // Auf die Kommune hat schon applySelection gezoomt.
     expect(w.view.animate).not.toHaveBeenCalled();
@@ -169,7 +164,7 @@ describe("Gebiete: Kommune, Friedhof, Editor", () => {
     expect(w.view.animate).toHaveBeenCalledTimes(2);
     expect(w.get("gebietTitel")).toBe("Köln");
     expect(w.abfragen).toHaveLength(2);
-    expect(w.source.getFeatures()).toHaveLength(3);
+    expect(w.source.getFeatures()).toHaveLength(2);
   });
 
   it("nimmt am Klickpunkt die Fläche, nicht die Beschriftung eines Nachbarn", async () => {
@@ -191,7 +186,7 @@ describe("Gebiete: Kommune, Friedhof, Editor", () => {
     await w.klick(2, 2);
     w.blockiere();
     w.dialoge[0].choices[0].run();
-    expect(w.dialoge[1]).toMatchObject({ title: "Nordfriedhof", text: layerConfig.info.texts.popupBlocked });
+    expect(w.dialoge[1]).toMatchObject({ title: "Nordfriedhof", text: layerConfig.texts.popupBlocked });
     w.dialoge[1].choices[0].run();
     expect(w.fenster.map(([url]) => url)).toEqual(["/editor/friedhoefe/grabflur/2", "/editor/friedhoefe/grabflur/2"]);
   });
@@ -207,11 +202,34 @@ describe("Gebiete: Kommune, Friedhof, Editor", () => {
 
     const ziel = { kommuneSlug: "koeln", kategorieSlug: "friedhoefe" };
     await zeige(ziel);
-    expect(w.state).toMatchObject({ ...ziel, layerStatus: "ready", featureCount: 3 });
+    expect(w.state).toMatchObject({ ...ziel, layerStatus: "ready", featureCount: 2 });
+    expect(w.fokus).toEqual([]);
     await zeige(ziel);
     expect(w.state).toMatchObject(ziel);
     expect(w.get("gebietTitel")).toBe("Köln");
-    expect(w.view.animate).toHaveBeenCalledTimes(1);
+    // Derselbe Weg wie bei der Wahl der Kommune
+    expect(w.fokus).toEqual(["EPSG:25832"]);
+    expect(w.abfragen).toHaveLength(2);
+  });
+
+  it("trägt die Anmeldung im Portal in jeden Weg zum Editor", async () => {
+    const w = welt(gebiete);
+    await w.waehle("friedhoefe");
+    const wege = async () => {
+      w.dialoge.length = 0;
+      w.fenster.length = 0;
+      await w.klick(2, 2);
+      w.dialoge[0].choices.forEach((c: any) => c.run());
+      return w.fenster.map(([url]) => url);
+    };
+    const direkt = ["/editor/friedhoefe/grabflur/2", "/editor/friedhoefe/gebiet/9?klasse=grab"];
+    expect(await wege()).toEqual(direkt);
+    w.context.rootGetters["Modules/Login/loggedIn"] = true;
+    expect(await wege()).toEqual(direkt.map((url) => `/api/auth/login?returnTo=${encodeURIComponent(url)}`));
+
+    // Einheit der ganzen Kommune: Link im Panel
+    w.state.stufe = { gebiet: { ...w.state.stufe.gebiet, klassen: [{ ...w.state.stufe.gebiet.klassen[1], weiter: false, einheitId: 7 }] }, klasse: null };
+    expect(w.get("gebietEinheiten").map((e: any) => e.url)).toEqual(["/api/auth/login?returnTo=%2Feditor%2Ffriedhoefe%2Fgrabflur%2F7"]);
   });
 
   it("setzt Rolle und Beschriftung nach einem Projektionswechsel neu, ohne erneut zu zoomen", async () => {
@@ -242,28 +260,23 @@ describe("Treffer neben den Flächen", () => {
   });
 });
 
-describe("Gebiete: Rückfall und Fehler", () => {
-  const container = "geo-containers: wp_name='de-Köln' AND container_type='administrative' AND osm_admin_level=9";
+describe("Gebiete ohne Objekte und Fehler", () => {
+  it("zeigt eine Kommune ohne Objekte genauso, nur ohne Anzahl", async () => {
+    const bild = (w: ReturnType<typeof welt>) => w.source.getFeatures().map((f) => [f.get("gebiet_id"), f.get(ROLLE), f.get(TEXT)]).sort();
+    const bonn = welt(gebiete, "bonn");
+    await bonn.waehle("friedhoefe");
+    expect(bonn.abfragen[1]).toBe("geo-containers: wp_name='de-Bonn' AND container_type='cemetery' AND osm_admin_level=8");
+    expect(bild(bonn)).toEqual([[10, "leer", "Leerfriedhof"], [9, "leer", "Neuer Nordfriedhof"]]);
+    expect(bonn.state).toMatchObject({ layerStatus: "ready", stufe: { gebiet: { bezeichnung: "Bonn", anzahl: 0 } } });
+    await bonn.klick(2, 2);
+    expect(bonn.dialoge[0]).toMatchObject({ title: "Neuer Nordfriedhof", text: "Hier gibt es nichts zu bearbeiten.", choices: [] });
 
-  it.each([
-    ["Thema ohne Einträge", gebiete],
-    ["Stage ohne den Layer", (t: string, c: string) => (t === "gebiete" ? { status: 400 } : gebiete(t, c))],
-  ])("%s: bisherige Anzeige", async (_fall, wfs) => {
-    const w = welt(wfs);
-    await w.waehle("baume");
-    expect(w.abfragen[1]).toBe(container);
-    expect(w.state).toMatchObject({ stufe: null, layerStatus: "ready" });
-    expect(w.alerts).toEqual([]);
-    expect(w.get("gebietKlick")({ flaechen: [], beschriftungen: [] })).toBeNull();
+    const koeln = welt(gebiete);
+    await koeln.waehle("friedhoefe");
+    expect(bild(koeln).map(([id]) => id)).toEqual(bild(bonn).map(([id]) => id));
   });
 
-  it("ohne gebieteTypeName keine Abfrage der Gebiete", async () => {
-    const w = welt(gebiete, { gebieteTypeName: undefined });
-    await w.waehle("baume");
-    expect(w.abfragen).toEqual([container]);
-  });
-
-  it("meldet einen Serverfehler, statt still zurückzufallen", async () => {
+  it("meldet einen Serverfehler", async () => {
     const w = welt(() => ({ status: 500 }));
     await w.waehle("friedhoefe");
     expect(w.abfragen).toHaveLength(1);
@@ -271,45 +284,34 @@ describe("Gebiete: Rückfall und Fehler", () => {
     expect(w.alerts).toHaveLength(1);
   });
 
-  it("verwirft eine überholte Einstiegsabfrage und leert das Gebiet bei neuer Auswahl", async () => {
+  it("verwirft eine überholte Abfrage und leert das Gebiet bei neuer Auswahl", async () => {
     let spaet!: (a: Antwort) => void;
     const w = welt((t, c) => (c.startsWith("thema='friedhoefe'") ? new Promise<Antwort>((r) => (spaet = r)) : gebiete(t, c)));
     await w.waehle("friedhoefe");
-    await w.waehle("baume");
-    spaet({ features: [zeile(512, null, "Kommune", "Köln", KOELN, null)] });
-    await w.lade();
     expect(w.state.stufe).toBeNull();
-    expect(w.source.getFeatures().map((f) => f.get("name"))).toEqual(["Container"]);
-
-    const v = welt(gebiete);
-    await v.waehle("friedhoefe");
-    expect(v.state.stufe).toMatchObject({ gebiet: { gebietId: 512 }, klasse: null });
-    await v.waehle("baume");
-    expect(v.state.stufe).toBeNull();
+    await w.waehle("baume");
+    spaet({ features: BESTAND });
+    await w.lade();
+    expect(w.state.stufe).toMatchObject({ gebiet: { thema: "baume" } });
+    expect(w.source.getFeatures().every((f) => f.get("thema") === "baume")).toBe(true);
   });
 });
 
 describe("Konfiguration", () => {
-  it("readStage: gebieteTypeName ist freiwillig, aber nicht leer", () => {
-    const mit = (wert: unknown) => ({ layers: { [LAYER_ID]: { ...layerConfig, gebieteTypeName: wert } } });
-    const { gebieteTypeName: _weg, ...ohne } = layerConfig;
-    expect(readStage(CONFIG, LAYER_ID)).toMatchObject({ ok: true, stage: { gebieteTypeName: "gebiete" } });
-    expect((readStage({ layers: { [LAYER_ID]: ohne } }, LAYER_ID) as any).stage).not.toHaveProperty("gebieteTypeName");
-    expect(readStage(mit(" "), LAYER_ID)).toMatchObject({ ok: false });
-  });
-
   it("style_v3.json: je Rolle eine Regel vor dem Rückfall, Text nur an Gebieten", () => {
     const styles = JSON.parse(readFileSync(resolve(RES, "style_v3.json"), "utf8"));
     const { rules } = styles.find((s: any) => s.styleId === "p2d2_friedhof");
     expect(rules.map((r: any) => r.conditions?.properties)).toEqual([
-      { [ROLLE]: "aktuell" },
       { [ROLLE]: "gebiet" },
       { [ROLLE]: "leer" },
       undefined,
     ]);
-    expect(rules.map((r: any) => r.style.labelField)).toEqual([undefined, TEXT, TEXT, undefined]);
-    const legende = rules.slice(0, 3).map((r: any) => r.style.legendValue);
-    expect(new Set(legende).size).toBe(3);
+    expect(rules.map((r: any) => r.style.labelField)).toEqual([TEXT, TEXT, undefined]);
+    const legende = rules.slice(0, 2).map((r: any) => r.style.legendValue);
+    expect(new Set(legende).size).toBe(2);
+    // Gebiete ohne Objekte bleiben sichtbar: gleicher Rand
+    expect(rules[1].style.polygonStrokeColor).toEqual(rules[0].style.polygonStrokeColor);
+    expect(rules[1].style.polygonStrokeWidth).toBe(rules[0].style.polygonStrokeWidth);
   });
 });
 
@@ -360,24 +362,11 @@ describe("Dialoge", () => {
     expect(doc.body.kinder).toEqual([]);
   });
 
-  it("Info: Felder, Text und Editor-Knopf wie bisher; ersetzt einen offenen Dialog", () => {
+  it("ersetzt einen offenen Dialog", () => {
     const doc = dokument();
-    const openWindow = vi.fn(() => ({}));
-    const zeige = (reason: string) =>
-      showInfoDialog({
-        doc, props: { name: "Bezirk", wp_name: "de-Köln" }, layerConfig, openWindow,
-        result: { reason, editorUrl: "/x", windowName: "n", windowFeatures: "f" },
-      } as any) as any as Knoten;
-    zeige("no-children");
-    const dialog = zeige("popup-blocked");
-    expect(doc.body.kinder).toEqual([dialog]);
-    const texte = (tag: string) => dialog.alle().filter((k) => k.tag === tag).map((k) => k.textContent);
-    expect(texte("h3")).toEqual(["Bezirk"]);
-    expect(texte("dd")).toEqual(["–", "de-Köln", "–"]);
-    expect(texte("p")).toEqual([layerConfig.info.texts.popupBlocked]);
-    expect(texte("button")).toEqual(["Editor öffnen", "Schließen"]);
-    dialog.alle().find((k) => k.textContent === "Editor öffnen")!.feuere("click");
-    expect(openWindow).toHaveBeenCalledWith("/x", "n", "f");
-    expect(doc.body.kinder).toEqual([]);
+    const zeige = (title: string) => showChoiceDialog({ doc, title, text: "", choices: [], close: "Schließen" } as any) as any as Knoten;
+    zeige("A");
+    const zweiter = zeige("B");
+    expect(doc.body.kinder).toEqual([zweiter]);
   });
 });

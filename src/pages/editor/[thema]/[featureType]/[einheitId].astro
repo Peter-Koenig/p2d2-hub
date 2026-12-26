@@ -14,7 +14,7 @@ import { protokolliere } from "../../../../lib/editor/route";
 import { leseKontext } from "../../../../lib/editor/umgebung";
 import { leseAufrufer } from "../../../../lib/editor/zugriff";
 import { getAllKommunen } from "../../../../utils/kommune-utils";
-import { PRUEFPUNKT_TEXT, ZUSTAND_TEXT } from "../../../../lib/editor/texte";
+import { PRUEFPUNKT_TEXT, sperrText, ZUSTAND_TEXT } from "../../../../lib/editor/texte";
 import type { EditorDaten } from "../../../../components/editor/app";
 
 const { thema = "", featureType = "", einheitId = "" } = Astro.params;
@@ -160,39 +160,48 @@ const WERKZEUGE = [
               {einheit.maengel.some((m) => m.feature !== null) && <p class="ed-klein">Betroffene Objekte sind in der Objektliste gekennzeichnet.</p>}
             </div>
           )}
-          {geschuetzt && offen ? (
-            <fieldset>
-              <legend>Bearbeiten als</legend>
-              <label class="ed-haken"><input type="radio" name="modus" value="geschuetzt" checked />Verwaltung</label>
-              <label class="ed-haken"><input type="radio" name="modus" value="offen" />Ohne Konto, mit anschließender Prüfung</label>
-            </fieldset>
-          ) : (
-            <input type="hidden" name="modus" value={geschuetzt ? "geschuetzt" : "offen"} />
+          {einheit.zustand === "qs2_ausstehend" && (
+            <p class="ed-hinweis">Die geprüften Änderungen bleiben veröffentlicht, bis eine neue Fassung die erste Prüfung bestanden hat.</p>
           )}
-          <label class="ed-feld">
-            <span>Ausgangsstand</span>
-            <select name="basisVersion">
-              {einheit.versionen.map((v, i) => (
-                <option value={v.nr}>
-                  {[`Version ${v.nr}${i === 0 ? " (neueste)" : ""} vom ${datum(v.erstellt)}`, `${v.geaendert} geändert`, HERKUNFT[v.herkunft], v.publikationsfaehig ? "" : "nicht freigegeben"].filter(Boolean).join(", ")}
-                </option>
-              ))}
-              <option value="0">{einheit.versionen.length ? "Ursprünglicher Import" : "Import (noch keine Version)"}</option>
-            </select>
-          </label>
-          {Astro.locals.user.erklaerung !== ERKLAERUNG_FASSUNG && (
-            <label class="ed-haken ed-erklaerung">
-              <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} required autocomplete="off" />
-              <span>
-                Ich bin damit einverstanden, dass meine Änderungen nach der Veröffentlichung in{" "}
-                <a href={ERKLAERUNG_LINKS.osm} target="_blank" rel="noopener">OpenStreetMap</a> unter der{" "}
-                <a href={ERKLAERUNG_LINKS.odbl} target="_blank" rel="noopener">Open Database License (ODbL)</a> stehen.
-                Die Kommune erhält dieselben Änderungen für ihre Fachdaten unter ihrer eigenen Lizenz.
-              </span>
-            </label>
+          {einheit.bearbeitbar ? (
+            <Fragment>
+              {geschuetzt && offen ? (
+                <fieldset>
+                  <legend>Bearbeiten als</legend>
+                  <label class="ed-haken"><input type="radio" name="modus" value="geschuetzt" checked />Verwaltung</label>
+                  <label class="ed-haken"><input type="radio" name="modus" value="offen" />Ohne Konto, mit anschließender Prüfung</label>
+                </fieldset>
+              ) : (
+                <input type="hidden" name="modus" value={geschuetzt ? "geschuetzt" : "offen"} />
+              )}
+              <label class="ed-feld">
+                <span>Ausgangsstand</span>
+                <select name="basisVersion">
+                  {einheit.versionen.map((v, i) => (
+                    <option value={v.nr}>
+                      {[`Version ${v.nr}${i === 0 ? " (neueste)" : ""} vom ${datum(v.erstellt)}`, `${v.geaendert} geändert`, HERKUNFT[v.herkunft], v.publikationsfaehig ? "" : "nicht freigegeben"].filter(Boolean).join(", ")}
+                    </option>
+                  ))}
+                  <option value="0">{einheit.versionen.length ? "Ursprünglicher Import" : "Import (noch keine Version)"}</option>
+                </select>
+              </label>
+              {Astro.locals.user.erklaerung !== ERKLAERUNG_FASSUNG && (
+                <label class="ed-haken ed-erklaerung">
+                  <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} required autocomplete="off" />
+                  <span>
+                    Ich bin damit einverstanden, dass meine Änderungen nach der Veröffentlichung in{" "}
+                    <a href={ERKLAERUNG_LINKS.osm} target="_blank" rel="noopener">OpenStreetMap</a> unter der{" "}
+                    <a href={ERKLAERUNG_LINKS.odbl} target="_blank" rel="noopener">Open Database License (ODbL)</a> stehen.
+                    Die Kommune erhält dieselben Änderungen für ihre Fachdaten unter ihrer eigenen Lizenz.
+                  </span>
+                </label>
+              )}
+            </Fragment>
+          ) : (
+            <p class="ed-hinweis">{sperrText(einheit.zustand)}</p>
           )}
           {pruefbar && <p class="ed-klein"><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
-          {!isAuthenticated && (
+          {!isAuthenticated && einheit.bearbeitbar && (
             <p class="ed-klein">
               Gerne kannst Du auch einen <a href={anmelden}>Account</a> erstellen, der nur(!) solche Angaben speichert.
             </p>
@@ -200,7 +209,7 @@ const WERKZEUGE = [
           <p id="ed-start-meldung" class="ed-dialogmeldung" role="alert"></p>
           <div class="ed-knoepfe">
             {auswahl ? <a href={auswahl}>Zurück zur Auswahl</a> : <a href="/" data-zurueck>Zurück</a>}
-            <button id="ed-start-knopf" class="ed-haupt">Bearbeitung starten</button>
+            {einheit.bearbeitbar && <button id="ed-start-knopf" class="ed-haupt">Bearbeitung starten</button>}
           </div>
         </form>
       </dialog>

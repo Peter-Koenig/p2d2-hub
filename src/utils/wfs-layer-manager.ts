@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 // p2d2: WFS-Layer-Manager: dynamische Layer aus GeoServer für Hauptkarte
 //
-// Zeigt zur Auswahl aus Kommune und Kategorie die oberste Gliederung aus dem
-// Layer `gebiete`, z. B. die Friedhöfe (Logik in @p2d2/core/navigation). Tiefere
-// Teilgebiete wählt man im Editor. Themen ohne Einträge dort zeigen wie bisher
-// die Container aus `geo-containers`. Gelesen wird anonym.
+// Zeigt zur Auswahl aus Kommune und Kategorie die Container ihrer Ebene aus
+// `geo-containers`, z. B. die Friedhöfe, für alle Kommunen gleich. Anzahl und
+// Arbeitseinheiten kommen aus dem Layer `gebiete`, wo es Objekte gibt (Logik in
+// @p2d2/core/navigation). Tiefere Teilgebiete wählt man im Editor. Gelesen wird anonym.
 
 import { Map as OLMap } from "ol";
 import type Feature from "ol/Feature";
@@ -16,47 +16,44 @@ import type { Pixel } from "ol/pixel";
 import { getArea } from "ol/extent";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
-import { Style } from "ol/style";
 import GeoJSON from "ol/format/GeoJSON";
 import { getOsmAdminLevel } from "@p2d2/core";
 import {
-  EINSTIEG_FELDER,
-  ebeneCql,
+  BESTAND_FELDER,
+  bestandCql,
+  containerZeile,
   ebenenHinweis,
-  einstiegCql,
   gebietAmZeiger,
   kartenText,
-  layerFehlt,
+  kommuneZeile,
   parseGebiet,
   rolle,
 } from "@p2d2/core/navigation";
-import type { Gebiet, Stufe } from "@p2d2/core/navigation";
+import type { Gebiet, Stufe, Zeile } from "@p2d2/core/navigation";
 import { wfsAuthClient } from "./wfs-auth";
 import { dispatchCrossWindowEvent } from "./cross-window-events";
 import { P2D2EventType } from "./events";
 import { mapState } from "./map-state";
-import { FLAECHE, gebietStil } from "./gebiet-stil";
+import { gebietStil } from "./gebiet-stil";
 import type { KommuneData } from "./kommune-utils";
 
 /** Was die Karte zeigt; Grundlage für die Leiste darüber und für Klicks. */
 export interface Kartenansicht {
   status: "leer" | "laden" | "bereit" | "fehler";
-  /** null ohne Auswahl und bei Themen ohne Gebiete. */
+  /** Kommune mit den Arbeitseinheiten der Kategorie; null ohne Auswahl. */
   stufe: Stufe | null;
   hinweis: string;
 }
 
-type FeatureCollection = { features: { properties: unknown }[] };
+type FeatureCollection = { features: { properties: Zeile }[] };
 
-/** WFS-Layer der Sicht v_gebiete im Workspace der Stage. */
-const GEBIETE_LAYER = "gebiete";
 /** Feature-Eigenschaft mit dem geprüften Gebiet. */
 const GEBIET = "gebiet";
 const LEER: Kartenansicht = { status: "leer", stufe: null, hinweis: "" };
-/** Rand um das angezeigte Gebiet: oben die Leiste (schmal tiefer, siehe feature-popup.css), unten Schaltflächen. */
+/** Rand um ein Gebiet nach dem Zoom: oben die Leiste (schmal tiefer, siehe feature-popup.css), unten Schaltflächen. */
 const rand = (breite: number) => [breite < 640 ? 124 : 64, 24, 84, 24];
 
-/** Gebiet eines Features; null bei Features aus geo-containers. */
+/** Gebiet eines Features dieser Karte; null bei fremden Features. */
 export function gebietVon(feature: FeatureLike): Gebiet | null {
   return feature.get(GEBIET) ?? null;
 }
@@ -79,7 +76,6 @@ export class WFSLayerManager {
     map.addLayer(
       new VectorLayer({
         source: this.source,
-        style: new Style(FLAECHE),
         // Ist kein Platz für alle Texte, bleiben die Gebiete mit den meisten Objekten beschriftet.
         declutter: true,
         renderOrder: (a, b) => (gebietVon(b)?.anzahl ?? 0) - (gebietVon(a)?.anzahl ?? 0),
@@ -105,7 +101,7 @@ export class WFSLayerManager {
     return this.ansicht;
   }
 
-  /** Feature des Gebiets am Zeiger; null ohne Gebiete oder Treffer. */
+  /** Feature des Gebiets am Zeiger; null ohne Auswahl oder Treffer. */
   gebietBei(coordinate: Coordinate, pixel: Pixel): FeatureLike | null {
     const { stufe } = this.ansicht;
     if (!stufe) return null;
@@ -161,12 +157,7 @@ export class WFSLayerManager {
     this.melde({ status: "laden", stufe: null, hinweis: "Gebiete werden geladen …" });
     dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_START, ereignis());
     try {
-      const einstieg = await this.ladeEinstieg(thema, kommune.wpName, signal);
-      if (einstieg) {
-        await this.zeigeEbene({ gebiet: einstieg, klasse: null }, signal);
-      } else {
-        await this.zeigeContainer(kommune, thema, signal);
-      }
+      await this.zeigeGebiete(kommune, thema, signal);
       dispatchCrossWindowEvent(P2D2EventType.WFS_LOAD_COMPLETE, {
         ...ereignis(),
         featureCount: this.source.getFeatures().length,
@@ -185,44 +176,7 @@ export class WFSLayerManager {
     }
   }
 
-  /** Kommune des Themas aus dem Layer `gebiete`; null, wenn es dort keine Gebiete hat. */
-  private async ladeEinstieg(
-    thema: string,
-    wpName: string,
-    signal: AbortSignal,
-  ): Promise<Gebiet | null> {
-    const response = await this.frage(
-      GEBIETE_LAYER,
-      { CQL_FILTER: einstiegCql(thema, wpName), propertyName: EINSTIEG_FELDER },
-      signal,
-    );
-    if (layerFehlt(response.status)) return null;
-    const { features } = await this.lies(response, signal);
-    return features.length > 0 ? parseGebiet(features[0].properties) : null;
-  }
-
-  private async zeigeEbene(stufe: Stufe, signal: AbortSignal): Promise<void> {
-    const { gebiet } = stufe;
-    const daten = await this.lies(
-      await this.frage(
-        GEBIETE_LAYER,
-        { CQL_FILTER: ebeneCql(gebiet.thema, gebiet.gebietId) },
-        signal,
-      ),
-      signal,
-    );
-    const kinder = daten.features
-      .map((f) => parseGebiet(f.properties))
-      .filter((g) => g.gebietId !== gebiet.gebietId);
-
-    this.daten = daten;
-    this.zeichne(stufe);
-    this.zoomeAuf(gebiet);
-    this.melde({ status: "bereit", stufe, hinweis: ebenenHinweis(stufe, kinder) });
-  }
-
-  /** Bisherige Anzeige: Container einer festen Ebene. */
-  private async zeigeContainer(
+  private async zeigeGebiete(
     kommune: KommuneData,
     thema: string,
     signal: AbortSignal,
@@ -230,36 +184,37 @@ export class WFSLayerManager {
     const containerType = this.getContainerType(thema);
     const level = getOsmAdminLevel(kommune.osmAdminLevels, containerType);
     const wpName = kommune.wpName.replace(/'/g, "''");
-
-    this.daten = await this.lies(
-      await this.frage(
+    const [container, { features }] = await Promise.all([
+      this.frage(
         "geo-containers",
-        {
-          CQL_FILTER: `wp_name='${wpName}' AND container_type='${containerType}' AND osm_admin_level=${level}`,
-        },
+        { CQL_FILTER: `wp_name='${wpName}' AND container_type='${containerType}' AND osm_admin_level=${level}` },
         signal,
       ),
-      signal,
-    );
-    this.zeichne();
-    this.melde({
-      status: "bereit",
-      stufe: null,
-      hinweis: this.daten.features.length > 0 ? "" : "Für diese Auswahl gibt es noch keine Gebiete.",
-    });
+      this.frage(
+        "gebiete",
+        { CQL_FILTER: bestandCql(thema, kommune.wpName), propertyName: BESTAND_FELDER },
+        signal,
+      ),
+    ]);
+    const bestand = features.map((f) => f.properties);
+    for (const feature of container.features) {
+      feature.properties = containerZeile(thema, feature.properties, bestand);
+    }
+    const stufe: Stufe = { gebiet: parseGebiet(kommuneZeile(thema, kommune.title, bestand)), klasse: null };
+    const gebiete = container.features.map((f) => parseGebiet(f.properties));
+
+    this.daten = container;
+    this.zeichne(stufe);
+    this.melde({ status: "bereit", stufe, hinweis: ebenenHinweis(stufe, gebiete) });
   }
 
-  private frage(
+  private async frage(
     typeName: string,
     params: Record<string, string>,
     signal: AbortSignal,
-  ): Promise<Response> {
-    return fetch(wfsAuthClient.resolveReadURL(wfsAuthClient.buildWFSURL(typeName, params)), {
-      signal,
-    });
-  }
-
-  private async lies(response: Response, signal: AbortSignal): Promise<FeatureCollection> {
+  ): Promise<FeatureCollection> {
+    const url = wfsAuthClient.resolveReadURL(wfsAuthClient.buildWFSURL(typeName, params));
+    const response = await fetch(url, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const json = await response.json();
     signal.throwIfAborted();
@@ -281,16 +236,14 @@ export class WFSLayerManager {
   private zeichne(stufe: Stufe | null = this.ansicht.stufe): void {
     this.projektion = this.kartenprojektion();
     this.source.clear();
-    if (!this.daten) return;
+    if (!this.daten || !stufe) return;
     const features = this.format.readFeatures(this.daten, {
       featureProjection: this.projektion,
     }) as Feature[];
-    if (stufe) {
-      for (const feature of features) {
-        const gebiet = parseGebiet(feature.getProperties());
-        feature.set(GEBIET, gebiet, true);
-        feature.setStyle(gebietStil(rolle(stufe, gebiet), kartenText(stufe, gebiet)));
-      }
+    for (const feature of features) {
+      const gebiet = parseGebiet(feature.getProperties());
+      feature.set(GEBIET, gebiet, true);
+      feature.setStyle(gebietStil(rolle(stufe, gebiet), kartenText(stufe, gebiet)));
     }
     this.source.addFeatures(features);
   }

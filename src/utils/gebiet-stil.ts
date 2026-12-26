@@ -7,22 +7,16 @@
 import { Fill, Stroke, Style, Text } from "ol/style";
 import type { Rolle } from "@p2d2/core/navigation";
 
-/** Bisherige Anzeige über geo-containers und Gebiete mit Objekten. */
-export const FLAECHE = {
-  stroke: new Stroke({ color: "#FF6900", width: 2 }),
-  fill: new Fill({ color: "rgba(255, 105, 0, 0.1)" }),
-};
+const RAND = new Stroke({ color: "#FF6900", width: 2 });
 
 const FLAECHEN: Record<Rolle, { stroke: Stroke; fill: Fill }> = {
   aktuell: {
     stroke: new Stroke({ color: "#9A3412", width: 3 }),
     fill: new Fill({ color: "rgba(255, 105, 0, 0.03)" }),
   },
-  gebiet: FLAECHE,
-  leer: {
-    stroke: new Stroke({ color: "rgba(107, 114, 128, 0.7)", width: 1, lineDash: [4, 4] }),
-    fill: new Fill({ color: "rgba(107, 114, 128, 0.08)" }),
-  },
+  // Gleicher Rand; Gebiete mit Objekten sind kräftiger gefüllt und zeigen deren Anzahl
+  gebiet: { stroke: RAND, fill: new Fill({ color: "rgba(255, 105, 0, 0.25)" }) },
+  leer: { stroke: RAND, fill: new Fill({ color: "rgba(255, 105, 0, 0.1)" }) },
 };
 
 const BETONT = {
@@ -41,7 +35,7 @@ export function gebietStil(rolle: Rolle, text: string, betont = false): Style {
         : new Text({
             text,
             font: `${rolle === "gebiet" ? "600 12px" : "11px"} Inter, system-ui, sans-serif`,
-            fill: new Fill({ color: rolle === "gebiet" ? "#111827" : "#6B7280" }),
+            fill: new Fill({ color: rolle === "gebiet" ? "#111827" : "#4B5563" }),
             stroke: new Stroke({ color: "rgba(255, 255, 255, 0.9)", width: 3 }),
             overflow: true,
           }),

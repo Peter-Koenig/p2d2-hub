@@ -7,8 +7,7 @@
 // focusKommune: README, Abschnitt „p2d2Selector“.
 
 import {selectionSignature, toggleSelection, validateSelection, findKategorie, findKommune} from "../js/selection.js";
-import {bereiteEbeneVor, ebeneUrl, einstiegUrl} from "../js/gebiete.js";
-import {layerFehlt, parseGebiet} from "../js/navigation.js";
+import {bereiteEbeneVor, bestandUrl, kommuneStufe} from "../js/gebiete.js";
 import {readStage, selectionRequest} from "../js/wfsRequest.js";
 import {zoomTarget, zoomToResolution} from "../js/zoom.js";
 import {DEFAULT_FIT_MODE, EDGE_PADDING, fitTarget, menuPadding, shiftCenter} from "../js/fit.js";
@@ -63,7 +62,7 @@ export function createActions ({
     focusDurationMs = 0, fitMode = DEFAULT_FIT_MODE, debug = () => undefined
 }) {
     const layerControl = createLayerControl({fetch, readFeatures, debug});
-    // Zähler gegen überholte Einstiegsabfragen (ladeEinstieg).
+    // Zähler gegen überholte Abfragen des Bestands (ladeGebiete).
     let lauf = 0;
 
     /**
@@ -147,50 +146,28 @@ export function createActions ({
     }
 
     /**
-     * Zeigt ein Gebiet mit seinen Kindern. Rolle und Beschriftung entstehen
-     * bei jedem Laden neu, auch nach einem Projektionswechsel.
+     * Zeigt die Container der Auswahl mit den Angaben zu vorhandenen Objekten.
+     * Rolle und Beschriftung entstehen bei jedem Laden neu, auch nach einem
+     * Projektionswechsel.
      * @param {Object} context Store-Kontext.
      * @param {Object} source Vektorquelle.
-     * @param {Object} stufe Angezeigtes Gebiet (js/navigation.js).
-     * @returns {void}
-     */
-    function loadLevel (context, source, stufe) {
-        const {state, commit} = context,
-            url = ebeneUrl(stufe, state.stage);
-
-        lauf += 1;
-        commit("setStufe", {stufe});
-        selectionLayer()?.setDeclutter?.(true);
-        debug("load", {url});
-        layerControl.load(source, url, event => reportStatus(context, event), features => {
-            const ebene = bereiteEbeneVor(stufe, features);
-
-            commit("setStufe", {stufe, hinweis: ebene.hinweis});
-            return ebene.features;
-        });
-    }
-
-    /**
-     * Sucht die Kommune des Themas unter den Gebieten und zeigt sie. Ohne
-     * Einträge oder ohne den Layer auf dieser Stage: Anzeige wie bisher.
-     * @param {Object} context Store-Kontext.
-     * @param {Object} source Vektorquelle.
-     * @param {string} url Einstiegsabfrage.
-     * @param {function(): void} loadContainers Bisherige Anzeige.
+     * @param {{kommune: Object, kategorie: Object}} auswahl Auswahl.
+     * @param {{bestand: string, container: string}} urls Requests.
      * @returns {Promise<void>} Fertig, sobald ein Loader gesetzt oder ein Fehler gemeldet ist.
      */
-    async function ladeEinstieg (context, source, url, loadContainers) {
-        const mine = ++lauf;
+    async function ladeGebiete (context, source, auswahl, urls) {
+        const {commit} = context,
+            mine = ++lauf;
 
         layerControl.load(source, null, () => undefined);
-        context.commit("setLayerStatus", {status: "loading"});
+        commit("setLayerStatus", {status: "loading"});
         try {
-            const response = await fetch(url);
+            const response = await fetch(urls.bestand);
 
-            if (!response.ok && !layerFehlt(response.status)) {
+            if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
-            const treffer = response.ok ? (await response.json())?.features : [];
+            const treffer = (await response.json())?.features;
 
             if (mine !== lauf) {
                 return;
@@ -198,12 +175,18 @@ export function createActions ({
             if (!Array.isArray(treffer)) {
                 throw new Error("Antwort ist keine FeatureCollection");
             }
-            if (treffer.length > 0) {
-                loadLevel(context, source, {gebiet: parseGebiet(treffer[0].properties), klasse: null});
-            }
-            else {
-                loadContainers();
-            }
+            const bestand = treffer.map(f => f.properties),
+                stufe = kommuneStufe(auswahl, bestand);
+
+            commit("setStufe", {stufe});
+            selectionLayer()?.setDeclutter?.(true);
+            debug("load", {signature: selectionSignature(auswahl), url: urls.container});
+            layerControl.load(source, urls.container, event => reportStatus(context, event), features => {
+                const ebene = bereiteEbeneVor(stufe, features, bestand);
+
+                commit("setStufe", {stufe, hinweis: ebene.hinweis});
+                return ebene.features;
+            });
         }
         catch (error) {
             if (mine === lauf) {
@@ -421,20 +404,23 @@ export function createActions ({
          * @param {{kommuneSlug: string, kategorieSlug: string}} ziel Auswahl.
          * @returns {void}
          */
-        zeige ({state, commit, dispatch}, {kommuneSlug, kategorieSlug}) {
-            if (!findKommune(state.selection, kommuneSlug) || !findKategorie(state.selection, kategorieSlug)) {
+        zeige (context, {kommuneSlug, kategorieSlug}) {
+            const {state} = context,
+                kommune = findKommune(state.selection, kommuneSlug);
+
+            if (!kommune || !findKategorie(state.selection, kategorieSlug)) {
                 return;
             }
             if (state.stufe && kommuneSlug === state.kommuneSlug && kategorieSlug === state.kategorieSlug) {
-                dispatch("zoomeAuf", state.stufe.gebiet);
+                focusKommune(context, kommune);
                 return;
             }
-            uebernimm({state, commit, dispatch}, {kommuneSlug, kategorieSlug});
+            uebernimm(context, {kommuneSlug, kategorieSlug});
         },
 
         /**
-         * Überträgt eine Auswahl auf Karte und Layer (synchron; nur die Suche
-         * nach Gebieten vor dem ersten Laden ist asynchron, ladeEinstieg).
+         * Überträgt eine Auswahl auf Karte und Layer (synchron; nur der Bestand
+         * an Objekten wird vor den Containern asynchron geladen, ladeGebiete).
          * @param {Object} context Store-Kontext.
          * @param {{kommuneSlug: (string|null), kategorieSlug: (string|null), kommune: (Object|null), kategorie: (Object|null)}} next Auswahl.
          * @returns {void}
@@ -480,30 +466,23 @@ export function createActions ({
                 layerControl.load(source, null, event => commit("setLayerStatus", event));
                 return;
             }
-            let request;
+            let urls;
 
             try {
                 if (!state.stage) {
                     throw new Error(state.stageError ?? "Stage-Werte (p2d2-editor-config.json) nicht geladen");
                 }
-                request = selectionRequest({kommune: next.kommune, kategorie: next.kategorie, stage: state.stage});
+                urls = {
+                    container: selectionRequest({kommune: next.kommune, kategorie: next.kategorie, stage: state.stage}).url,
+                    bestand: bestandUrl({...next, stage: state.stage})
+                };
             }
             catch (error) {
                 layerControl.load(source, null, () => undefined);
                 reportError(context, error?.message ?? String(error));
                 return;
             }
-            const loadContainers = () => {
-                debug("load", {signature, url: request.url, cql: request.cql});
-                layerControl.load(source, request.url, event => reportStatus(context, event));
-            };
-
-            if (state.stage.gebieteTypeName) {
-                ladeEinstieg(context, source, einstiegUrl({...next, stage: state.stage}), loadContainers);
-            }
-            else {
-                loadContainers();
-            }
+            ladeGebiete(context, source, next, urls);
         },
 
         /**

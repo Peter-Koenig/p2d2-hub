@@ -1,24 +1,11 @@
 // SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 // SPDX-License-Identifier: EUPL-1.2
-// p2d2: Modale Dialoge des Add-ons p2d2FeatureEditor (Info, Auswahl)
+// p2d2: Auswahldialog des Add-ons p2d2FeatureEditor
 //
-// Ersetzt das Info-Popup und das alert des Standalone
-// (src/utils/feature-popup-handler.ts: showInfoPopup, openFeatureEditor).
 // Inhalte werden ausschließlich mit createElement und textContent gesetzt.
 
 const DIALOG_ID = "p2d2-feature-editor-dialog",
     TITLE_ID = `${DIALOG_ID}-title`;
-
-// Grund aus clickFlow → Textschlüssel der Konfiguration (info.texts).
-const REASON_TEXT = {
-    "no-children": "noChildren",
-    "check-failed": "checkFailed",
-    "check-timeout": "checkTimeout",
-    "popup-blocked": "popupBlocked"
-};
-
-// Gründe, bei denen der Editor trotzdem geöffnet werden kann.
-const OPENABLE = new Set(["check-timeout", "popup-blocked"]);
 
 /**
  * Erzeugt ein Element mit Text.
@@ -117,46 +104,6 @@ export function showChoiceDialog ({doc, title, text, choices, close}) {
         }));
     }
     actions.appendChild(button(doc, close, "btn btn-secondary", () => dialog.close()));
-    body.appendChild(actions);
-    return openDialog(doc, dialog);
-}
-
-/**
- * Zeigt den modalen Info-Dialog.
- * @param {Object} args Eingaben.
- * @param {Document} args.doc Dokument.
- * @param {Object} args.props Properties des Features.
- * @param {Object} args.layerConfig Geprüfte Layer-Konfiguration.
- * @param {{reason: string, editorUrl: (string|null), windowName?: string, windowFeatures?: string}} args.result Ergebnis aus clickFlow.
- * @param {function(string, string, string): (Object|null)} args.openWindow window.open-Ersatz.
- * @returns {HTMLDialogElement} Der geöffnete Dialog.
- */
-export function showInfoDialog ({doc, props, layerConfig, result, openWindow}) {
-    const {fields, texts} = layerConfig.info,
-        {dialog, body} = createDialog(doc, String(props?.name ?? "")),
-        list = el(doc, "dl"),
-        actions = el(doc, "div");
-
-    Object.assign(list.style, {display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.25rem 0.75rem", margin: "0.75rem 0"});
-    Object.assign(actions.style, {display: "flex", gap: "0.5rem", justifyContent: "flex-end"});
-
-    for (const {key, label} of fields) {
-        const value = props?.[key];
-
-        list.appendChild(el(doc, "dt", label));
-        list.appendChild(el(doc, "dd", value === null || value === undefined || value === "" ? "–" : String(value)));
-    }
-    body.appendChild(list);
-    body.appendChild(el(doc, "p", texts[REASON_TEXT[result.reason]] ?? texts.checkFailed));
-
-    if (OPENABLE.has(result.reason) && result.editorUrl) {
-        actions.appendChild(button(doc, texts.openEditor, "btn btn-primary", () => {
-            if (openWindow(result.editorUrl, result.windowName, result.windowFeatures)) {
-                dialog.close();
-            }
-        }));
-    }
-    actions.appendChild(button(doc, texts.close, "btn btn-secondary", () => dialog.close()));
     body.appendChild(actions);
     return openDialog(doc, dialog);
 }

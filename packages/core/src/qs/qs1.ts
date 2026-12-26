@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 // @p2d2/core — QS-1: Arbeitsliste, Prüfansicht, Entscheidung, Meldung.
 //
-// Geprüft wird alles, was von der letzten freigegebenen Version (sonst vom
-// Import) abweicht, auch Änderungen ungeprüfter Vorgänger. Zustand und
+// Geprüft wird alles, was von der letzten Version mit bestandener erster Prüfung
+// (sonst vom Import) abweicht, auch Änderungen ungeprüfter Vorgänger. Zustand und
 // Vier-Augen-Prinzip erzwingt die Datenbank (Migration 012).
 import { klassenObjekte, type AttributBeschreibung, type FeatureKlasse } from "../klassen";
 import { pruefpunkte } from "../sitzungen/abschluss";
@@ -12,7 +12,7 @@ import { ApiFehler } from "../sitzungen/fehler";
 import type { Aufrufer } from "../sitzungen/rechte";
 import { abfrage, ladeEinheit, normSql, tab, type Kontext } from "../sitzungen/sitzung";
 import { quoteIdent } from "../workflow/utils";
-import { QS_ERGEBNISSE, type QsAnsicht, type QsAufgabe, type QsEntscheidung, type QsHinweis, type QsMangel, type QsStand, type QsVergleich } from "./typen";
+import { QS_ERGEBNISSE, type EigenerBeitrag, type QsAnsicht, type QsAufgabe, type QsEntscheidung, type QsHinweis, type QsMangel, type QsStand, type QsVergleich } from "./typen";
 
 const MAX_AUFGABEN = 500;
 const MAX_MAENGEL = 200;
@@ -38,10 +38,14 @@ export function pruefeQs1Recht(aufrufer: Aufrufer): string {
   return akteur;
 }
 
-/** Einheiten mit einer Version in der QS, deren Daten die Kommune freigegeben hat (f). */
+/**
+ * Einheiten mit einer Version in der QS, deren Daten die Kommune freigegeben hat (f).
+ * Verglichen wird in der ersten Prüfung mit dem öffentlich sichtbaren Stand, in der
+ * zweiten mit dem zuletzt endgültig freigegebenen.
+ */
 export const einheitenSql = (k: Kontext, spalten: string, verbunden = "") => `
   SELECT e.feature_type, c.label, e.einheit_id, e.bezeichnung, k.wp_name, e.state, v.version_nr, v.created_at, v.anzahl_geaendert, v.anzahl, v.kommentar,
-         coalesce(e.freigegeben_version_nr, 0) AS vergleich, ${spalten}
+         coalesce(CASE e.state WHEN 'qs2_ausstehend' THEN e.freigegeben_version_nr ELSE e.kandidat_version_nr END, 0) AS vergleich, ${spalten}
     FROM ${tab(k, "wf_arbeitseinheiten")} e
     JOIN ${tab(k, "wf_klassen")} c ON c.feature_type = e.feature_type AND c.aktiv
     JOIN ${tab(k, "p2d2_kommunen")} k ON k.id = e.kommune_id
@@ -49,10 +53,11 @@ export const einheitenSql = (k: Kontext, spalten: string, verbunden = "") => `
     JOIN ${tab(k, "wf_versionen")} v ON v.feature_type = e.feature_type AND v.einheit_id = e.einheit_id AND v.version_nr = e.qs_version_nr
     ${verbunden}`;
 
-/** $1 Person, $2 Hash des Tokens. */
+/** $1 Person, $2 Hash des Tokens; ohne Token bleibt vom eigenen Beitrag nur der des Kontos. */
 const aufgabenSql = (k: Kontext) => `${einheitenSql(
   k,
   `m.n AS meldungen, m.eigene AS gemeldet, ${quoteIdent(k.schema)}.wf_eigener_beitrag(e.feature_type, e.einheit_id, $1, $2) AS eigene,
+         ${quoteIdent(k.schema)}.wf_eigener_beitrag(e.feature_type, e.einheit_id, $1, '') AS eigenes_konto,
          EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_pruefungen")} p JOIN ${tab(k, "wf_versionen")} x USING (feature_type, einheit_id, version_nr)
                   WHERE p.ergebnis = 'vandalismus' AND x.akteur = v.akteur) AS vorbelastet,
          EXISTS (SELECT 1 FROM ${tab(k, "wf_qs_maengel")} q
@@ -60,6 +65,8 @@ const aufgabenSql = (k: Kontext) => `${einheitenSql(
   `CROSS JOIN LATERAL (SELECT count(*)::int AS n, coalesce(bool_or(x.gemeldet_von = $1), false) AS eigene FROM ${tab(k, "wf_meldungen")} x
                         WHERE x.feature_type = e.feature_type AND x.einheit_id = e.einheit_id AND x.version_nr = v.version_nr AND x.erledigt_am IS NULL) m`,
 )} WHERE e.state IN ('qs1_ausstehend', 'gesperrt')`;
+
+const eigenerBeitrag = (z: { eigene: boolean; eigenes_konto: boolean }): EigenerBeitrag => (!z.eigene ? null : z.eigenes_konto ? "konto" : "browser");
 
 const alsAufgabe = (z: any): QsAufgabe => ({
   featureType: z.feature_type,
@@ -73,7 +80,7 @@ const alsAufgabe = (z: any): QsAufgabe => ({
   geaendert: z.anzahl_geaendert,
   anzahl: z.anzahl,
   meldungen: z.meldungen,
-  eigene: z.eigene,
+  eigene: eigenerBeitrag(z),
   vorbelastet: z.vorbelastet,
   nachpruefung: z.nachpruefung,
 });
@@ -132,7 +139,7 @@ export async function ladeAnsicht(k: Kontext, aufrufer: Aufrufer, featureType: s
     zustand: e.state,
     darfEntscheiden: pruefer && !e.eigene,
     darfOeffnen: pruefer && e.state === "qs1_ausstehend",
-    eigene: e.eigene,
+    eigene: eigenerBeitrag(e),
     // Hinweise auf andere Personen sind nur für die Prüfung bestimmt
     vorbelastet: pruefer && e.vorbelastet,
     meldungen: pruefer ? e.meldungen : 0,

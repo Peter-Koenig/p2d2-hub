@@ -29,7 +29,7 @@ try {
 const kennzeichen = (a: QsAufgabe) =>
   [
     { da: a.nachpruefung, text: "Nachprüfung", art: "bg-blue-50 text-blue-800" },
-    { da: a.eigene, text: "eigener Beitrag", art: "bg-gray-100 text-gray-800" },
+    { da: a.eigene, text: a.eigene === "konto" ? "von Ihrem Konto" : "in diesem Browser ohne Anmeldung bearbeitet", art: "bg-gray-100 text-gray-800" },
     { da: a.vorbelastet, text: "frühere Beiträge als Vandalismus verworfen", art: "bg-red-50 text-red-800" },
     { da: a.meldungen > 0, text: a.meldungen === 1 ? "1 Meldung" : `${a.meldungen} Meldungen`, art: "bg-amber-50 text-amber-900" },
   ].filter((x) => x.da);
