@@ -17,7 +17,6 @@ import {
   readStage,
   selectionRequest,
 } from "../../supplement/masterportal/addons/p2d2Selector/js/wfsRequest.js";
-import { quoteCql as editorQuoteCql } from "../../supplement/masterportal/addons/p2d2FeatureEditor/js/editorUrl.js";
 
 const RES = resolve(__dirname, "../../supplement/masterportal/portal/resources");
 const readJson = (name: string): any => JSON.parse(readFileSync(resolve(RES, name), "utf8"));
@@ -31,7 +30,7 @@ const STAGE = EDITOR_CFG.layers[LAYER_ID];
 
 // Frühere statische URL des Friedhofs-Layers Köln (services-p2d2.json bis C1).
 const FORMER_LAYER_URL =
-  "/api/wfs-proxy?url=https%3A%2F%2Fgeoportal.udp.data-dna.eu%2Fgeoserver%2Fde1%2Fows%3Fservice%3DWFS" +
+  "/api/wfs-proxy?url=https%3A%2F%2Fgeoportal.udp.data-dna.eu%2Fgeoserver%2Ffv%2Fows%3Fservice%3DWFS" +
   "%26version%3D2.0.0%26request%3DGetFeature%26typeName%3Dgeo-containers%26outputFormat%3Dapplication%252Fjson" +
   "%26srsName%3DEPSG%253A4326%26CQL_FILTER%3Dwp_name%253D'de-K%25C3%25B6ln'%2520AND%2520container_type%253D'cemetery'" +
   "%2520AND%2520osm_admin_level%253D8";
@@ -43,9 +42,8 @@ const innerOf = (url: string, proxyPath = STAGE.proxyPath) => {
 };
 
 describe("quoteCql und buildCql", () => {
-  it("quoteCql verdoppelt Hochkommata wie im p2d2FeatureEditor", () => {
-    for (const v of ["fr-Côte-d'Ivoire", "a''b", "ohne", "'"]) expect(quoteCql(v)).toBe(editorQuoteCql(v));
-    expect(quoteCql("fr-Côte-d'Ivoire")).toBe("fr-Côte-d''Ivoire");
+  it("quoteCql verdoppelt jedes Hochkomma", () => {
+    expect(["fr-Côte-d'Ivoire", "ohne", "'"].map(quoteCql)).toEqual(["fr-Côte-d''Ivoire", "ohne", "''"]);
   });
 
   it("Köln/Friedhöfe ergibt das CQL des Standalone (wfs-layer-manager.ts)", () => {
@@ -138,12 +136,13 @@ describe("buildLayerUrl", () => {
 });
 
 describe("readStage", () => {
-  it("liest die drei Stage-Werte des Auswahl-Layers aus p2d2-editor-config.json", () => {
+  it("liest die Stage-Werte des Auswahl-Layers und den Layer der Gebiete aus p2d2-editor-config.json", () => {
     expect(readStage(EDITOR_CFG, LAYER_ID)).toEqual({
       ok: true,
       stage: {
-        wfsBase: "https://geoportal.udp.data-dna.eu/geoserver/de1/ows",
+        wfsBase: "https://geoportal.udp.data-dna.eu/geoserver/fv/ows",
         typeName: "geo-containers",
+        gebieteTypeName: "gebiete",
         proxyPath: "/api/wfs-proxy",
       },
     });
@@ -158,21 +157,21 @@ describe("readStage", () => {
     const r = readStage({ layers: { [LAYER_ID]: { wfsBase: "https://x/ows", typeName: " " } } }, LAYER_ID);
     expect(r).toEqual({
       ok: false,
-      error: "p2d2-editor-config: layers.p2d2-geo-containers.typeName, proxyPath fehlt oder ist leer",
+      error: "p2d2-editor-config: layers.p2d2-geo-containers.typeName, gebieteTypeName, proxyPath fehlt oder ist leer",
     });
     const q = readStage({ layers: { [LAYER_ID]: { ...STAGE, wfsBase: "https://x/ows?a=1" } } }, LAYER_ID);
     expect(q.ok).toBe(false);
   });
 
   it("nicht ersetzter Platzhalter (Datei ohne nginx-Ersetzung) → Fehler mit Hinweis", () => {
-    expect(RAW_EDITOR_CFG.layers[LAYER_ID].wfsBase).toBe("GEOSERVER_URL/de1/ows");
+    expect(RAW_EDITOR_CFG.layers[LAYER_ID].wfsBase).toBe("GEOSERVER_URL/STAGE_WORKSPACE/ows");
     const r: any = readStage(RAW_EDITOR_CFG, LAYER_ID);
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/wfsBase.*keine absolute http\(s\)-URL.*GEOSERVER_URL/);
   });
 
-  it("andere Domain: wfsBase folgt dem Origin, Stage-Pfad de1 bleibt", () => {
-    const other = served("p2d2-editor-config.json", "https://geoportal.example.org");
+  it("andere Domain und Stage: wfsBase folgt beiden", () => {
+    const other = served("p2d2-editor-config.json", "https://geoportal.example.org", "de1");
     const r: any = readStage(other, LAYER_ID);
     expect(r.ok).toBe(true);
     expect(r.stage.wfsBase).toBe("https://geoportal.example.org/geoserver/de1/ows");

@@ -5,6 +5,12 @@
   "p2d2Crs": {
     "type": "tool"
   },
+  "p2d2Quellen": {
+    "type": "javascript"
+  },
+  "p2d2Bereich": {
+    "type": "tool"
+  },
   "p2d2Selector": {
     "type": "tool"
   }

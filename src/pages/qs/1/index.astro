@@ -1,0 +1,65 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Arbeitsliste der ersten Prüfung (QS-1), älteste Einreichung zuerst
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import ListenKopf from "../../../components/qs/ListenKopf.astro";
+import { ladeAufgaben, type QsAufgabe } from "@p2d2/core/qs";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { protokolliere } from "../../../lib/editor/route";
+import { abstand, zeitpunkt } from "../../../lib/editor/texte";
+import { leseKontext } from "../../../lib/editor/umgebung";
+import { leseAufrufer } from "../../../lib/editor/zugriff";
+import { leseFilter, qsRechte } from "../../../lib/qs";
+
+if (!qsRechte(Astro).qs1) return Astro.redirect("/");
+
+const filter = await leseFilter(Astro.url);
+let aufgaben: QsAufgabe[] = [];
+let stoerung = "";
+try {
+  aufgaben = await ladeAufgaben(leseKontext(), await leseAufrufer(Astro, "decideQs1"), filter);
+} catch (e) {
+  if (!(e instanceof ApiFehler)) throw e;
+  protokolliere("Arbeitsliste QS-1", e);
+  stoerung = e.message;
+  Astro.response.status = e.status;
+}
+
+const kennzeichen = (a: QsAufgabe) =>
+  [
+    { da: a.nachpruefung, text: "Nachprüfung", art: "bg-blue-50 text-blue-800" },
+    { da: a.eigene, text: a.eigene === "konto" ? "von Ihrem Konto" : "in diesem Browser ohne Anmeldung bearbeitet", art: "bg-gray-100 text-gray-800" },
+    { da: a.vorbelastet, text: "frühere Beiträge als Vandalismus verworfen", art: "bg-red-50 text-red-800" },
+    { da: a.meldungen > 0, text: a.meldungen === 1 ? "1 Meldung" : `${a.meldungen} Meldungen`, art: "bg-amber-50 text-amber-900" },
+  ].filter((x) => x.da);
+---
+
+<BaseLayout title="Prüfung | p2d2">
+  <section class="w-full max-w-5xl mx-auto px-6 py-10">
+    <ListenKopf stufe={1} text="Eingereichte Arbeitseinheiten, die am längsten wartenden zuerst" filter={filter} stoerung={stoerung} />
+
+    {!stoerung && aufgaben.length === 0 && <p class="text-gray-700">Hier wartet gerade nichts auf die Prüfung.</p>}
+    {aufgaben.length > 0 && (
+      <table class="w-full bg-white rounded-xl border border-gray-200 text-left max-sm:block">
+        <thead class="text-sm text-gray-700 border-b border-gray-300 max-sm:sr-only">
+          <tr><th class="p-3">Einheit</th><th class="p-3">Eingereicht</th><th class="p-3">Geändert</th><th class="p-3">Zustand</th></tr>
+        </thead>
+        <tbody class="max-sm:block">
+          {aufgaben.map((a) => (
+            <tr class="border-b border-gray-100 align-top max-sm:block max-sm:p-3">
+              <td class="p-3 max-sm:block max-sm:p-0">
+                <a class="text-blue-700 underline" href={`/qs/1/${a.featureType}/${a.einheitId}`}>{a.bezeichnung}</a>
+                <span class="block text-sm text-gray-700">{a.klasse}, {filter.ort(a.kommune)}</span>
+                {kennzeichen(a).map((x) => <span class:list={["inline-block mt-1 mr-1 px-2 py-0.5 rounded text-sm", x.art]}>{x.text}</span>)}
+              </td>
+              <td class="p-3 max-sm:block max-sm:p-0"><time datetime={a.eingereicht} title={zeitpunkt(a.eingereicht)}>{abstand(a.eingereicht)}</time></td>
+              <td class="p-3 max-sm:block max-sm:p-0">{a.geaendert} von {a.anzahl}<span class="sm:hidden"> geändert</span></td>
+              <td class:list={["p-3 max-sm:block max-sm:p-0", a.zustand === "gesperrt" && "font-semibold text-red-800"]}>{a.zustand === "gesperrt" ? "gesperrt" : "wartet"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </section>
+</BaseLayout>

@@ -1,97 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 // SPDX-License-Identifier: EUPL-1.2
-// @p2d2/core — Workflow-Hilfsfunktionen (postgres-frei, über DbClient).
-//
-// Spalten-Discovery, Feature-Daten-Lesen, SQL-Identifier-Quoting und
-// Stage-Auflösung aus der URL. Die Tabellen-Namens-Mappings liegen in
-// `../wfst/table-names`.
-import type { FeatureData } from "../wfst/wfst";
-import { resolveSourceTable } from "../wfst/table-names";
-import type { DbClient } from "../db/types";
-
-// ---------------------------------------------------------------------------
-// Spalten-Discovery
-// ---------------------------------------------------------------------------
-
-export async function getDomainFields(
-  tx: DbClient,
-  schema: string,
-  featureType: string,
-): Promise<string[]> {
-  const sourceTable = resolveSourceTable(featureType);
-
-  const rows: Array<{ column_name: string }> = await tx`
-    SELECT column_name
-    FROM information_schema.columns
-    WHERE table_schema = ${schema}
-      AND table_name   = ${sourceTable}
-      AND column_name NOT IN (${"p2d2_uuid"}, ${"geom"}, ${"created_at"}, ${"updated_at"})
-    ORDER BY ordinal_position
-  `;
-
-  return rows.map((r) => r.column_name);
-}
-
-const domainFieldsCache = new Map<string, string[]>();
-
-export async function getCachedDomainFields(
-  tx: DbClient,
-  schema: string,
-  featureType: string,
-): Promise<string[]> {
-  const cacheKey = `${schema}.${featureType}`;
-  let fields = domainFieldsCache.get(cacheKey);
-  if (!fields) {
-    fields = await getDomainFields(tx, schema, featureType);
-    domainFieldsCache.set(cacheKey, fields);
-  }
-  return fields;
-}
-
-// ---------------------------------------------------------------------------
-// Feature-Daten aus der Quelltabelle lesen
-// ---------------------------------------------------------------------------
-
-export async function getFeatureData(
-  tx: DbClient,
-  schema: string,
-  featureType: string,
-  featureUuid: string,
-): Promise<FeatureData> {
-  const sourceTable = resolveSourceTable(featureType);
-  const domainFields = await getDomainFields(tx, schema, featureType);
-
-  const domainColList = domainFields.map((c) => quoteIdent(c)).join(", ");
-
-  const qualifiedTable = `${quoteIdent(schema)}.${quoteIdent(sourceTable)}`;
-
-  const query = `
-    SELECT ${domainColList},
-           ST_AsGML(3, geom, 6, 1) AS geom_gml
-    FROM ${qualifiedTable}
-    WHERE p2d2_uuid = $1
-    LIMIT 1
-  `;
-
-  const [row] = await tx.unsafe(query, [featureUuid]);
-  if (!row) {
-    throw new Error(`Feature ${featureUuid} in ${sourceTable} nicht gefunden`);
-  }
-
-  const attributes: Record<string, unknown> = {};
-  for (const col of domainFields) {
-    attributes[col] = row[col] ?? null;
-  }
-
-  return {
-    geom_gml: row.geom_gml as string,
-    attributes,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Identifier-Quote-Hilfen
-// ---------------------------------------------------------------------------
+// @p2d2/core — SQL-Bezeichner und Stage-Auflösung.
 
 export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
@@ -106,11 +15,30 @@ export interface StageConfig {
   geoPrefix: string;
 }
 
-export function resolveStageFromUrl(hostname: string): StageConfig {
-  const GEO_PREFIX_EXCEPTIONS: Record<string, string> = {
-    develop: "dev",
-  };
+const GEO_PREFIX_EXCEPTIONS: Record<string, string> = {
+  develop: "dev",
+};
 
+/** GeoServer-Workspace einer Stage. */
+export function geoPrefixFuerStage(stage: string): string {
+  return GEO_PREFIX_EXCEPTIONS[stage] ?? stage;
+}
+
+/** Umkehrung von {@link geoPrefixFuerStage}. */
+export function stageFuerGeoPrefix(workspace: string): string {
+  return Object.keys(GEO_PREFIX_EXCEPTIONS).find((stage) => GEO_PREFIX_EXCEPTIONS[stage] === workspace) ?? workspace;
+}
+
+/**
+ * Gehört ein Workspace zur Stage? "fv" und "Verwaltungsdaten_fv" gehören zu fv;
+ * ein Name ohne Stage am Ende ("Verwaltungsdaten") gehört zu main.
+ */
+export function workspacePasstZuStage(workspace: string, stage: string): boolean {
+  const ende = stageFuerGeoPrefix(workspace.slice(workspace.lastIndexOf("_") + 1));
+  return (["develop", "de1", "de2", "fv"].includes(ende) ? ende : "main") === stage;
+}
+
+export function resolveStageFromUrl(hostname: string): StageConfig {
   const host = hostname.split(":")[0].toLowerCase();
 
   if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") {
@@ -125,10 +53,8 @@ export function resolveStageFromUrl(hostname: string): StageConfig {
 
   if (subdomain.startsWith("f-")) {
     const shortName = subdomain.slice(2);
-    const geoPrefix = GEO_PREFIX_EXCEPTIONS[shortName] ?? shortName;
-    return { stage: shortName, geoPrefix };
+    return { stage: shortName, geoPrefix: geoPrefixFuerStage(shortName) };
   }
 
-  const geoPrefix = GEO_PREFIX_EXCEPTIONS[subdomain] ?? subdomain;
-  return { stage: subdomain, geoPrefix };
+  return { stage: subdomain, geoPrefix: geoPrefixFuerStage(subdomain) };
 }

@@ -29,16 +29,21 @@ supplement/masterportal/
 │   │       └── p2d2/                # Kachelbilder (generiert aus public/images)
 │   └── localdata/          # Demodaten
 ├── addons/
-│   ├── addonsConf.json     # registriert p2d2FeatureEditor (javascript), p2d2Crs und p2d2Selector (tool)
+│   ├── addonsConf.json     # registriert p2d2FeatureEditor und p2d2Quellen (javascript), p2d2Crs, p2d2Bereich und p2d2Selector (tool)
 │   ├── p2d2FeatureEditor/  # Klick auf Feature öffnet den Astro-Feature-Editor
 │   │   ├── index.js
-│   │   └── js/             # clickFlow, editorUrl, editorConfig, editorDialog, editorProjection
+│   │   └── js/             # gebietFlow, editorConfig, editorDialog
 │   ├── p2d2Crs/            # Projektions-Switch (Werkzeug-Menü)
 │   │   ├── index.js, components/, store/, locales/
 │   │   └── js/             # utm, viewSwap, runtime
-│   └── p2d2Selector/       # Auswahl Kommune/Kategorie, dynamischer Layer, Zoom (Hauptmenü)
+│   ├── p2d2Quellen/        # Dialog mit Quellenangaben: einmal je Browser, schließt sich selbst
+│   │   └── index.js, js/quellen.js, locales/
+│   ├── p2d2Bereich/        # Seiten der Anwendung in der rechten Leiste (Verwaltung und OSM)
+│   │   └── index.js, components/, store/, locales/
+│   └── p2d2Selector/       # Konto, Verwaltung und OSM, Auswahl Kommune/Kategorie, dynamischer Layer (Hauptmenü)
 │       ├── index.js, components/, store/, locales/
-│       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime
+│       └── js/             # selection, wfsRequest, zoom, fit, layerControl, debug, runtime,
+│                           # gebiete, navigation (generiert aus packages/core/src/navigation)
 └── README.md
 ```
 
@@ -72,12 +77,16 @@ supplement/masterportal/
 | `INTERCEPTOR_URL_REGEX` | `https://(geoportal|<host-prefix>)[.]<domain-mit-[.]>/` |
 | `PORTAL_BACKEND_ORIGIN` | `https://geoportal.${ADDON_DOMAIN}` |
 
-Abmelden: `oidcRevocationEndpoint` im Login-Block ist gesetzt, damit der
-Logout-Knopf Access- und Refresh-Token bei Keycloak widerruft. Der Widerruf des
-Refresh-Tokens beendet die Keycloak-Sitzung; der nächste Login fragt wieder nach
-Benutzer und Kennwort. Ohne den Eintrag löscht das Portal nur seine eigenen
-Cookies, die Keycloak-Sitzung bleibt bestehen und der nächste Login meldet ohne
-Rückfrage dasselbe Konto an. Ein Wechsel des Kontos ist dann nicht möglich.
+Abmelden: Beide Knöpfe (Konto über der Kommunenauswahl, Login-Werkzeug) gehen
+über `runtime.abmelden` im Add-on `p2d2Selector`. Das Portal widerruft über
+`oidcRevocationEndpoint` seine Tokens, löscht das Cookie der Anwendung und ruft
+den Abmelde-Endpunkt von Keycloak auf. Erst der beendet die Sitzung für alle
+Anwendungen. Der Widerruf allein genügt nicht: Sobald eine Seite der Anwendung
+in der rechten Leiste offen war, gehört die Sitzung auch dem Client `p2d2` und
+bleibt bestehen. Die nächste Anmeldung nähme dann ohne Rückfrage dasselbe Konto.
+`post_logout_redirect_uri` ist `OIDC_REDIRECT_URI`; Keycloak muss sie für den
+Portal-Client kennen. Das ID-Token geht als `id_token_hint` in einem Formular
+mit, sonst hält Keycloak mit der Rückfrage „Wollen Sie sich abmelden?“ an.
 
 ## Eigene Konfigurationsdateien und Proxy-Regel
 
@@ -115,13 +124,15 @@ ersetzt:
 | Datei | Schlüssel | Wert in der Datei | ausgeliefert (Beispiel `ADDON_DOMAIN=udp.projekte-koenig.eu`) |
 |---|---|---|---|
 | `services-p2d2.json` | `p2d2-osm.url` | `MAPSERVER-URL/service` | `https://geoportal.udp.projekte-koenig.eu/mapserver/service` |
-| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/de1/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/de1/ows` |
+| `p2d2-editor-config.json` | `wfsBase` | `GEOSERVER_URL/STAGE_WORKSPACE/ows` | `https://geoportal.udp.projekte-koenig.eu/geoserver/fv/ows` |
 
 - `MAPSERVER_URL` und `GEOSERVER_URL` leitet `05-masterportal-env.envsh` im
   Installer aus `PORTAL_BACKEND_ORIGIN` ab (`https://geoportal.${ADDON_DOMAIN}`,
   ConfigMap `masterportal-<stage>-config`). Es gibt keine neue
   Betreibervariable.
-- Der Stage-Pfad (`de1`) steht in der Datei; er ist je Stage-Branch richtig.
+- `STAGE_WORKSPACE` ersetzt das nginx durch den Namen der Stage (`MP_STAGE`), der
+  zugleich der Workspace im GeoServer ist. Die Datei ist damit in allen
+  Stage-Branches gleich.
 - **Voraussetzung im Installer:** Das nginx ersetzt die Platzhalter bisher nur
   in den Backend-Dateien. Für diese beiden Dateien braucht es eine eigene
   `location` mit `sub_filter` (Vorschlag im Bericht zu Turn 028). Ohne sie
@@ -135,18 +146,12 @@ ersetzt:
 
 ### p2d2FeatureEditor (Typ `javascript`)
 
-Ein Klick auf ein Feature eines konfigurierten Layers verhält sich wie in der
-Standalone-Karte (`src/utils/feature-popup-handler.ts`):
-
-1. Prüfung per WFS (über den Stage-Proxy, `count=1`), ob Kind-Features
-   existieren (z. B. Grabflure eines Friedhofs).
-2. Mit Treffern öffnet sich der Astro-Feature-Editor in einem eigenen Fenster
-   (`/feature-editor/<name>?wp_name=…&container_type=…&name=…&extent=…&projection=…&osm_admin_level=…`).
-3. Ohne Treffer, bei Fehler, bei Zeitüberschreitung oder blockiertem Fenster
-   erscheint ein modaler Info-Dialog. Bei Zeitüberschreitung und blockiertem
-   Fenster enthält er den Button „Editor öffnen“ (neue Nutzergeste).
-   Ein Klick daneben oder Escape schließt ihn.
-4. Die Karte zoomt in jedem Fall auf das Feature.
+Ein Klick auf ein Gebiet der Auswahl zoomt darauf und öffnet wie in der
+Standalone-Karte ein eigenes Fenster: `/editor/<thema>/<featureType>/<einheit_id>`
+oder die Wahl des Teilgebiets unter `/editor/<thema>/gebiet/<gebiet_id>`
+(Abschnitt „Gebiete und Arbeitseinheiten“). Bei mehreren Schritten, bei einem
+Gebiet ohne Objekte und bei blockiertem Fenster erscheint ein Dialog; ein Klick
+daneben oder Escape schließt ihn.
 
 Für die konfigurierten Layer ist das GFI abgeschaltet (`gfiAttributes: "ignore"`
 in `services-p2d2.json`), damit kein zweites Fenster erscheint.
@@ -155,19 +160,17 @@ in `services-p2d2.json`), damit kein zweites Fenster erscheint.
 |---|---|
 | `addonsConf.json` | Eintrag `{"p2d2FeatureEditor": {"type": "javascript"}}` |
 | `p2d2FeatureEditor/index.js` | Einstieg: wartet auf die 2D-Karte, Klick-Listener, Zoom |
-| `p2d2FeatureEditor/js/clickFlow.js` | reiner Ablauf (Kinderprüfung, Fenster, Zeitlimit) |
-| `p2d2FeatureEditor/js/editorUrl.js` | Editor-URL, CQL, Proxy-URL |
+| `p2d2FeatureEditor/js/gebietFlow.js` | Klick auf ein Gebiet: Treffer sammeln, Schritt ausführen oder nachfragen |
 | `p2d2FeatureEditor/js/editorConfig.js` | `validateConfig` |
-| `p2d2FeatureEditor/js/editorDialog.js` | Info-Dialog (`<dialog>`, nur `textContent`) |
-| `p2d2FeatureEditor/js/editorProjection.js` | Projektion der Editor-URL: lokales CRS aus `Modules/P2d2Crs/localCrs`, sonst View-Projektion |
+| `p2d2FeatureEditor/js/editorDialog.js` | Auswahldialog (`<dialog>`, nur `textContent`) |
 
 Das Add-on wird nur aktiv, wenn es zusätzlich in `config.js.template` unter
 `addons` steht.
 
 ### Konfiguration `portal/resources/p2d2-editor-config.json`
 
-Das JavaScript enthält keine Fachwerte (Typen, Layer-Namen, Level,
-Proxy-Pfad, Fenstermaße). Sie stehen je Layer-ID aus `services-p2d2.json` in
+Das JavaScript enthält keine Fachwerte (Typen, Layer-Namen, Proxy-Pfad,
+Fenstermaße). Sie stehen je Layer-ID aus `services-p2d2.json` in
 `p2d2-editor-config.json`. Die Datei wird zur Laufzeit relativ zur Portal-Seite
 geladen und passt nicht auf die Proxy-Regel des nginx. `validateConfig` wirft
 bei fehlenden oder falsch typisierten Pflichtschlüsseln, es gibt keine stillen
@@ -175,30 +178,23 @@ Standardwerte.
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `wfsBase`, `typeName`, `proxyPath` | WFS ohne Query, Feature-Typ, Stage-Proxy |
-| `checkTimeoutMs` | Zeitlimit der Kinderprüfung; danach wird abgebrochen (Popup-Frist der Browser beachten) |
-| `children.level`, `children.separator`, `children.prefixFields` | Kind-Level, Trenner, Präfixfelder in Reihenfolge |
-| `editor.windowNamePrefix`, `editor.windowFeatures` | Fenstername (`<Präfix><name>`) und `window.open`-Merkmale |
-| `zoom.padding`, `zoom.durationMs`, `zoom.minZoom`, `zoom.maxZoom` | Rand in Pixeln, Animationsdauer, Grenzen in **Portal-Stufen** (`portal-config-p2d2.json`) |
-| `info.fields`, `info.texts` | Anzeigefelder (Schlüssel, Beschriftung) und Texte des Dialogs |
+| `wfsBase`, `typeName`, `proxyPath` | WFS ohne Query, Layer der Container, Stage-Proxy |
+| `gebieteTypeName` | Layer der Gebiete mit Objekten (Sicht `v_gebiete`) |
+| `editor.windowFeatures` | `window.open`-Merkmale |
+| `texts` | Texte des Dialogs |
 
 ### Weiteren Layer aufnehmen
 
 1. Layer in `services-p2d2.json` anlegen, `gfiAttributes` auf `"ignore"`.
 2. Eintrag mit derselben Layer-ID unter `layers` in `p2d2-editor-config.json`.
-3. Passt die Kind-Regel (`osm_admin_level=<level> AND wp_name AND
-   container_type AND name LIKE '<Präfix><Trenner>%'`) nicht, wird sie in
-   `editorUrl.js`/`clickFlow.js` als zusätzliche, konfigurierbare Regel ergänzt.
-   Der Astro-Editor muss die Kategorie ebenfalls kennen.
-4. Tests: `src/tests/masterportal-supplement.test.ts` prüft Layer-ID,
+3. Tests: `src/tests/masterportal-supplement.test.ts` prüft Layer-ID,
    `gfiAttributes` und die Stage-Werte `wfsBase`/`typeName`/`proxyPath`.
 
 ### Herkunft der Regeln
 
-Admin-Level der Hauptkarte (`getOsmAdminLevel` in `src/utils/wfs-layer-manager.ts`)
-und Kind-Regel (`loadGrabflurData` in `src/utils/feature-popup-handler.ts`)
-liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
-ändert sich eine Regel dort, muss die Konfiguration nachgezogen werden.
+Der Admin-Level der Hauptkarte (`getOsmAdminLevel` in
+`src/utils/wfs-layer-manager.ts`) liegt im Standalone-Code. `p2d2-selection.json`
+übernimmt ihn beim Erzeugen.
 
 ### Bekannte Einschränkungen
 
@@ -208,12 +204,6 @@ liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
 - Das Editor-Fenster wird nicht für Cross-Window-Events registriert
   (`registerEditorWindow` im Standalone); Änderungen im Editor aktualisieren
   die Masterportal-Karte nicht (siehe „Cross-Window-Events“).
-- Öffnet `window.open` erst nach der Kinderprüfung. Dauert sie länger als die
-  Popup-Frist des Browsers, blockiert er das Fenster; dafür gibt es den Button.
-- `%` und `_` im Präfix wirken als LIKE-Platzhalter (wie im Standalone).
-- `ol/proj.js` ist nur transitiv über den Masterportal-Upstream verfügbar.
-- Die Zielseite liest `osm_admin_level` noch nicht; der Parameter wird für
-  spätere Kategorien schon übergeben.
 
 ### Cross-Window-Events
 
@@ -235,9 +225,8 @@ liegen im Standalone-Code. Die Konfiguration bildet sie für die Stage nach;
 
 ### Tests
 
-- `src/tests/masterportal-editor-contract.test.ts`: Vertrag mit Zielseite,
-  `EditorState.ts`, `crs.ts`, `services-p2d2.json` und dem CQL des Standalone.
-- `src/tests/masterportal-editor-flow.test.ts`: Ablauf, `validateConfig`, Zoom.
+- `src/tests/masterportal-editor-config.test.ts`: `validateConfig`.
+- `src/tests/masterportal-selector-gebiete.test.ts`: Klick auf Gebiete, Dialoge.
 - `src/tests/masterportal-supplement.test.ts`: Registrierung, keine
   Friedhofskonstanten im Add-on-Code, kein `innerHTML`, Konsistenz der Konfiguration.
 
@@ -374,8 +363,6 @@ Andere Teile lesen die View bei jedem Zugriff über `mapCollection.getMapView("2
   Bodenmaßstab etwa 0,63-mal so groß wie angezeigt.
 - **Basiskarte:** Der WMS `p2d2_osm` liefert EPSG:25832, 3857 und 4326; andere
   UTM-Zonen brauchen andere Basiskarten.
-- **Editor-URL:** Der `p2d2FeatureEditor` übergibt immer `localCrs`, auch wenn
-  die Karte in 3857 steht (`js/editorProjection.js`).
 
 #### Tests
 
@@ -401,6 +388,37 @@ Data-DNA“) mit zwei Kachelmatrizen (Kommunen, Kategorien) aus
 dieselbe Kachel hebt die Auswahl auf. Vuex-Modul `Modules/P2d2Selector`, kein
 `hasMouseMapInteractions` (sonst sperrt die Klickprüfung des
 `p2d2FeatureEditor`).
+
+#### Konto, Verwaltung und OSM
+
+Über den Kacheln steht das Konto (`components/P2d2Konto.vue`):
+
+- Anmelden öffnet das Login-Werkzeug des Portals, Abmelden wirkt wie dort.
+  „Konto verwalten“ führt zur Kontoseite von Keycloak; die Adresse folgt aus
+  `Config.login.oidcAuthorizationEndpoint`.
+- Mitglieder der Gruppen `verwaltung` und `osm` sehen je ein aufklappbares Menü.
+  Die Rollen stehen im Access-Token der Portal-Anmeldung
+  (`resource_access.p2d2.roles`, `js/konto.js`). Das ist nur Anzeige: Rechte
+  prüft die Anwendung.
+- Die Punkte kommen aus `packages/core/src/menue/menue.ts` wie in der Kopfzeile
+  der Anwendung; `js/menue.js` wird daraus erzeugt
+  (`npm run generate:masterportal-navigation`). Im Portal fehlen nur die
+  Übersichtsseiten, das Menü ist dort selbst die Übersicht.
+- **Listen und Formulare** zeigt das Add-on `p2d2Bereich` in der rechten Leiste
+  neben der Karte, ein Drittel der Breite (mindestens 22rem) und
+  verstellbar. X und „Menü“ stellen den Stand vor dem Öffnen her.
+- **Editor und Prüfansicht** haben eine eigene Karte. Sie öffnen im Fenster wie
+  nach einem Klick auf die Karte. „Fenster schließen“ führt zurück; die Liste
+  lädt dann neu, außer es stehen Eingaben darin (`src/utils/fenster.ts`).
+- **„Konto verwalten“** öffnet ein Fenster, wie das Portal bei der Anmeldung.
+
+Die Leiste enthält einen Rahmen (`iframe`) mit der Seite der Anwendung. Portal
+und Anwendung haben dieselbe Origin. Der Browser schickt in einem Rahmen
+`Sec-Fetch-Dest: iframe` mit, auch nach Links, Formularen und der Anmeldung.
+`src/layouts/BaseLayout.astro` lässt dann Kopf- und Fußzeile weg, und
+`src/styles/portal.css` setzt Schrift und Farben des Portals. Muss sich jemand
+neu anmelden, erscheint Keycloak in der Leiste. Dafür muss der Realm das
+Einbetten erlauben (`frame-ancestors`), in der CIVITAS-Installation ist das so.
 
 #### Darstellung
 
@@ -468,10 +486,10 @@ verwaiste Dateien. Die Bilder gehören zum Tree-Hash von
 #### Ablauf `applySelection`
 
 Die Aktion `select` wendet den Kachelklick an und löst `applySelection` aus.
-Alle Schritte laufen synchron, ohne `await` dazwischen. OpenLayers lädt erst
-beim nächsten Rendern; deshalb entsteht genau **ein** Request mit dem neuen
-Loader in der neuen Projektion, auch wenn `swapView` die Quelle vorher schon
-neu angestoßen hat.
+Bis auf die Abfrage der Objekte (Schritt 3) läuft alles synchron. OpenLayers
+lädt erst beim nächsten Rendern; deshalb entsteht genau **ein** Request für die
+Container, mit dem neuen Loader in der neuen Projektion, auch wenn `swapView` die
+Quelle vorher schon neu angestoßen hat.
 
 1. Signatur `<kommune>|<kategorie>` (leer ohne Auswahl). Gleiche Signatur wie
    die zuletzt angewendete: nichts tun.
@@ -509,11 +527,48 @@ neu angestoßen hat.
    Ob Schritt 1 und 2 gewirkt haben, prüft der Selektor am Store
    (`localCrs`) und an der View-Projektion; der Rückgabewert von `dispatch`
    ist in Vuex immer ein Promise.
-3. Kommune und Kategorie gewählt: Loader mit der URL der Auswahl setzen und
+3. Kommune und Kategorie gewählt: Layer leeren, die Gebiete mit Objekten abfragen
+   (`ladeGebiete`), dann den Loader mit der URL der Container setzen und
    `source.refresh()`. Sonst: leerer Loader, `source.clear()`.
 
 Nach Abwahl der Kommune bleiben `localCrs` und View wie sie sind (wie im
 Standalone); eine erneute Wahl derselben Kommune zoomt wieder auf sie.
+
+#### Gebiete und Arbeitseinheiten
+
+Die Karte zeigt für jede Kommune und Kategorie dasselbe: alle Container ihrer
+Ebene, etwa alle Friedhöfe. Der WFS-Layer `gebiete` (Sicht `v_gebiete`, Felder im
+Kopf von `010_navigation.sql` in `civitas_einrichtung`) ergänzt, wo es Objekte
+gibt, je Klasse deren Anzahl und ob das Gebiet weiter unterteilt ist oder selbst
+eine Arbeitseinheit. Schwellwerte stehen nur dort.
+
+1. `ladeGebiete` fragt ohne Geometrie die Gebiete mit Objekten ab (`thema`,
+   `wp_name`, `anzahl>0`), darunter die Kommune selbst.
+2. Danach lädt der Auswahl-Layer die Container über `typeName`. Zusammengeführt
+   wird über die Nummer: `gebiet_id` ist die `id` des Containers. Ein Container
+   ohne Zeile hat keine Objekte, ein Klick darauf meldet das.
+3. Klick: `p2d2FeatureEditor` übergibt die Treffer dem Getter
+   `Modules/P2d2Selector/gebietKlick`. Genau ein Schritt läuft direkt, bei
+   mehreren fragt ein Dialog. Jeder Schritt zoomt auf das Gebiet und öffnet ein
+   Fenster: bei einer Arbeitseinheit den Editor, bei einem unterteilten Gebiet
+   die Seite `/editor/<thema>/gebiet/<gebiet_id>`, auf der das Teilgebiet gewählt
+   wird. Teilgebiete zeigt die Portal-Karte nicht. Es zählt die Fläche unter dem Zeiger, bei
+   Überlappung die kleinste, erst danach die Beschriftung.
+
+- **Gemeinsame Logik:** `js/navigation.js` ist aus
+  `packages/core/src/navigation/navigation.ts` erzeugt und wird nicht von Hand
+  geändert: `npm run generate:masterportal-navigation` (`-- --check` prüft).
+  Ein Test meldet Abweichungen.
+- **Neue Kommune:** Die oberste Ebene unter der Kommune in `wf_ebenen` muss die
+  sein, die die Karte zeigt (`getOsmAdminLevel`: Friedhöfe Level 8, sonst der
+  zweite Eintrag aus `osmAdminLevels`), sonst fehlt den Gebieten die Anzahl.
+- **Anmeldung:** Der Editor gehört zur Anwendung und hat eine eigene Sitzung. Wer
+  im Portal angemeldet ist, kommt über `/api/auth/login?returnTo=…` dorthin; sonst
+  gälte der Beitrag als anonym oder als der eines früheren Kontos.
+- **Darstellung:** `js/gebiete.js` setzt `p2d2_rolle` (`gebiet`, `leer`) und `p2d2_text` an den Features; Farben und Beschriftung stehen in
+  `style_v3.json` (`p2d2_friedhof`), wie im Standalone (`src/utils/gebiet-stil.ts`).
+- **Sprache:** Bezeichnungen aus dem WFS und die Texte der gemeinsamen Logik
+  sind deutsch, auch im englischen Portal.
 
 #### Dynamischer Layer (`js/layerControl.js`)
 
@@ -604,7 +659,7 @@ Deutschland-Extent aus `mapView.extent`).
 | `selection` | `signature` |
 | `focus` | `slug`, `projection`, `mode` (`p2d2Fit`), `source` (`extent` oder `zoom`), `zoom`, `zoomResolution` (Zoom-Regel vor dem Einrasten), `fitResolution` (passende Auflösung bei `extent`), `stage`, `resolution`, `center`, `padding`, `size`, `animated` (bool), `duration` (ms), `reason` (`projection-change`, `distance`, `animated`, `disabled`; Tabelle unter „Ablauf `applySelection`“) |
 | `view` | nach der Animation: `projection`, `resolution`, `center`, `extent` der View (View-Property, ohne Extent `null`; nach jeder Kommunenwahl `null`, ein Wert verletzt die Extent-Regel) |
-| `load` | `signature`, `url`, `cql` |
+| `load` | `signature`, `url` |
 | `request` / `response` / `features` | URL und Projektion des Loader-Aufrufs, HTTP-Status, Zahl der Features |
 
 #### Grenzen
@@ -631,6 +686,10 @@ Deutschland-Extent aus `mapView.extent`).
   OpenLayers-View, Tabelle D, `snapResolution`.
 - `src/tests/masterportal-selector-layer.test.ts`: Loader mit echter
   `VectorSource`, Wettlauf mit zurückgehaltenen Antworten, Abwahl, Fehler.
+- `src/tests/masterportal-selector-gebiete.test.ts`: Gebiete von der Kommune bis
+  zum Editor über beide Add-ons, Kommunen ohne Objekte, Anmeldung, Fehler, Styles.
+- `src/tests/masterportal-navigation-generated.test.ts`: `js/navigation.js`
+  gegen die Quelle in `packages/core`.
 - `src/tests/masterportal-selector-motion.test.ts`: `animationDuration`
   (Projektionswechsel, kurze und lange Strecke, Grenzfall genau drei
   Bildschirmbreiten, Hochformat, `focusDurationMs: 0`, fehlende Kartengröße).
@@ -741,7 +800,10 @@ Deutschland-Extent aus `mapView.extent`).
   das Jahr ist vor der Veröffentlichung zu bestätigen. Masterportal 3.27.1
   zeigt `layerAttribution` beim Einschalten einmal je Sitzung als Hinweis
   (`app-store/actionsLayerConfig.js`, `showLayerAttributions`), nicht dauerhaft
-  auf der Karte.
+  auf der Karte. „Sitzung“ heißt dort: bis zum Neuladen, also auch bis zum An-
+  oder Abmelden. Das Add-on `p2d2Quellen` zeigt jeden Text nur einmal je Browser
+  (localStorage `displayedAlerts`) und blendet den Dialog nach einer Sekunde aus.
+  Ein Klick hinein hält ihn offen. Andere Meldungen des Portals bleiben unberührt.
 - **Dauerhafter Vermerk in der Fußzeile (`portalConfig.portalFooter.urls`).**
   Die Nutzungsbedingungen (`https://sgx.geodatenzentrum.de/web_public/gdz/lizenz/deu/nutzungsbedingungen_basemapde.pdf`,
   Abschnitt 3 „Quellenvermerk“) verlangen bei jeder öffentlichen Wiedergabe
@@ -752,9 +814,9 @@ Deutschland-Extent aus `mapView.extent`).
   `bezeichnung` als Text und genau einen Link (`url`, Text `alias`, mobil
   `alias_mobile`; ohne `alias_mobile` ist der Eintrag mobil ausgeblendet).
   HTML ist in den Feldern nicht möglich (Textinterpolation). Daher zwei
-  Einträge nach dem Impressum:
+  Einträge nach Impressum und OpenStreetMap:
 
-  `Impressum | Hintergrundkarte basemap.de: © GeoBasis-DE / BKG (2026) | CC BY 4.0`
+  `Impressum | Karte und Objekte: © OpenStreetMap-Mitwirkende (ODbL) | Hintergrundkarte basemap.de: © GeoBasis-DE / BKG (2026) | CC BY 4.0`
 
   Der Trenner ` | ` zwischen den Einträgen kommt aus `seperator` (Standard)
   und lässt sich nicht je Eintrag abschalten; der Vermerk weicht darin von der
@@ -764,6 +826,9 @@ Deutschland-Extent aus `mapView.extent`).
   Fußzeile kennt keine Bedingung je Layer. Er nennt deshalb „Hintergrundkarte
   basemap.de“, damit er bei OSM allein nicht als Quelle der sichtbaren Karte
   gelesen wird.
+  Der OpenStreetMap-Vermerk muss hier stehen, weil der Dialog kürzer sichtbar
+  ist als die fünf Sekunden, die die OSM-Stiftung für ausblendende Vermerke
+  nennt (https://osmfoundation.org/wiki/Licence/Attribution_Guidelines).
   Das frühere Feld `alias_mobil` am Impressum gab es in 3.27.1 nicht
   (`PortalFooter.vue` liest `alias_mobile`); das Impressum war mobil
   ausgeblendet und ist jetzt sichtbar.

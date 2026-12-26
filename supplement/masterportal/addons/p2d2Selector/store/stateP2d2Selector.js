@@ -4,6 +4,7 @@
 //
 // Kein hasMouseMapInteractions: Das Werkzeug übernimmt keine Mausinteraktion,
 // sonst sperrt die Klickprüfung des p2d2FeatureEditor die Editor-Klicks.
+// stufe: angezeigtes Gebiet (js/navigation.js), null bei Themen ohne Gebiete.
 // layerStatus: idle | loading | ready | empty | error (Auswahl-Layer).
 
 const state = {
@@ -20,6 +21,8 @@ const state = {
     stageError: null,
     appliedSignature: null,
     focusedSlug: null,
+    stufe: null,
+    gebietHinweis: "",
     layerStatus: "idle",
     featureCount: 0,
     layerError: null

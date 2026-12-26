@@ -148,6 +148,12 @@
           "alias_mobile": "Impressum"
         },
         {
+          "bezeichnung": "Karte und Objekte:",
+          "url": "https://www.openstreetmap.org/copyright",
+          "alias": "© OpenStreetMap-Mitwirkende (ODbL)",
+          "alias_mobile": "© OpenStreetMap"
+        },
+        {
           "bezeichnung": "Hintergrundkarte basemap.de:",
           "url": "https://www.bkg.bund.de",
           "alias": "© GeoBasis-DE / BKG (2026)",

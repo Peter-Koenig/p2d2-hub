@@ -2,7 +2,8 @@
 SPDX-FileCopyrightText: 2024-2026 Peter König <peter.koenig@data-dna.eu>
 SPDX-License-Identifier: EUPL-1.2
 p2d2: Werkzeugseite der Auswahl (Kommune, Kategorie) als Bildkacheln wie auf der
-Standalone-Startseite (KommunenGrid.astro, Kategorien.astro). Nur Anzeige und
+Standalone-Startseite (KommunenGrid.astro, Kategorien.astro); darüber Konto und
+Bereiche nach der Anmeldung (P2d2Konto.vue). Nur Anzeige und
 Klicks; Logik in js/ und store/actionsP2d2Selector.js.
 Bilder: Feld image der Auswahl-Datei (Generator, resources/img/p2d2/); fehlt es
 oder lädt es nicht, bleibt der dunkle Hintergrund der Kachel.
@@ -11,9 +12,11 @@ Hinweise nur bei Laden, Fehler und „keine Objekte“ (layerNoticeKey).
 <script>
 import {mapActions, mapGetters} from "vuex";
 import {layerNoticeKey} from "../js/selection.js";
+import P2d2Konto from "./P2d2Konto.vue";
 
 export default {
     name: "P2d2Selector",
+    components: {P2d2Konto},
     data () {
         return {
             // Bildpfade, die nicht geladen werden konnten (Rückfall auf den Hintergrund).
@@ -23,7 +26,8 @@ export default {
     computed: {
         ...mapGetters("Modules/P2d2Selector", [
             "selection", "loadStatus", "lastError", "kommuneSlug", "kategorieSlug",
-            "stageStatus", "stageError", "layerStatus", "layerError"
+            "stageStatus", "stageError", "layerStatus", "layerError",
+            "gebietTitel", "gebietEinheiten", "gebietHinweis"
         ]),
 
         /**
@@ -70,6 +74,8 @@ export default {
         id="p2d2-selector"
         class="d-flex flex-column gap-3"
     >
+        <P2d2Konto />
+
         <p
             v-if="stageStatus === 'error'"
             class="small text-danger mb-0"
@@ -86,6 +92,30 @@ export default {
         >
             {{ $t(`additional:modules.p2d2Selector.layer.${layerNotice}`, {reason: layerError}) }}
         </p>
+
+        <section
+            v-if="gebietTitel"
+            class="small"
+            :aria-label="$t('additional:modules.p2d2Selector.gebiete')"
+        >
+            <strong class="d-block mb-1">{{ gebietTitel }}</strong>
+            <!-- Kein rel="noopener": Der Editor braucht window.opener. -->
+            <a
+                v-for="einheit in gebietEinheiten"
+                :key="einheit.url"
+                class="btn btn-secondary btn-sm me-2 mb-1"
+                :href="einheit.url"
+                :target="einheit.fenster"
+            >
+                {{ einheit.text }}
+            </a>
+            <p
+                class="mb-0"
+                role="status"
+            >
+                {{ gebietHinweis }}
+            </p>
+        </section>
 
         <p
             v-if="loadStatus === 'loading' || loadStatus === 'idle'"

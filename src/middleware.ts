@@ -24,6 +24,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       isAnonymous: false,
       memberships: session.memberships,
       preferences: session.preferences,
+      erklaerung: session.erklaerung,
     };
     if (locals.user.email) {
       locals.isAuthenticated = true;

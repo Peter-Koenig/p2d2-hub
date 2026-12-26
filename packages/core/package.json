@@ -36,13 +36,13 @@
       "types": "./dist/map/map-config.d.ts",
       "import": "./dist/map/map-config.js"
     },
-    "./wfst/table-names": {
-      "types": "./dist/wfst/table-names.d.ts",
-      "import": "./dist/wfst/table-names.js"
+    "./wfst/gml": {
+      "types": "./dist/wfst/gml.d.ts",
+      "import": "./dist/wfst/gml.js"
     },
-    "./wfst/wfst": {
-      "types": "./dist/wfst/wfst.d.ts",
-      "import": "./dist/wfst/wfst.js"
+    "./wfst/transaktion": {
+      "types": "./dist/wfst/transaktion.d.ts",
+      "import": "./dist/wfst/transaktion.js"
     },
     "./wfst/wfs-url": {
       "types": "./dist/wfst/wfs-url.d.ts",
@@ -52,21 +52,57 @@
       "types": "./dist/db/types.d.ts",
       "import": "./dist/db/types.js"
     },
-    "./workflow/types": {
-      "types": "./dist/workflow/types.d.ts",
-      "import": "./dist/workflow/types.js"
-    },
     "./workflow/utils": {
       "types": "./dist/workflow/utils.d.ts",
       "import": "./dist/workflow/utils.js"
     },
-    "./workflow/db": {
-      "types": "./dist/workflow/db.d.ts",
-      "import": "./dist/workflow/db.js"
+    "./klassen": {
+      "types": "./dist/klassen/index.d.ts",
+      "import": "./dist/klassen/index.js"
     },
-    "./qs/types": {
-      "types": "./dist/qs/types.d.ts",
-      "import": "./dist/qs/types.js"
+    "./editor": {
+      "types": "./dist/editor/index.d.ts",
+      "import": "./dist/editor/index.js"
+    },
+    "./import": {
+      "types": "./dist/import/index.d.ts",
+      "import": "./dist/import/index.js"
+    },
+    "./qs": {
+      "types": "./dist/qs/index.d.ts",
+      "import": "./dist/qs/index.js"
+    },
+    "./export": {
+      "types": "./dist/export/index.d.ts",
+      "import": "./dist/export/index.js"
+    },
+    "./veroeffentlichung": {
+      "types": "./dist/veroeffentlichung/index.d.ts",
+      "import": "./dist/veroeffentlichung/index.js"
+    },
+    "./feed": {
+      "types": "./dist/feed/index.d.ts",
+      "import": "./dist/feed/index.js"
+    },
+    "./umap": {
+      "types": "./dist/umap/index.d.ts",
+      "import": "./dist/umap/index.js"
+    },
+    "./sitzungen": {
+      "types": "./dist/sitzungen/index.d.ts",
+      "import": "./dist/sitzungen/index.js"
+    },
+    "./navigation": {
+      "types": "./dist/navigation/index.d.ts",
+      "import": "./dist/navigation/index.js"
+    },
+    "./menue": {
+      "types": "./dist/menue/index.d.ts",
+      "import": "./dist/menue/index.js"
+    },
+    "./erklaerung": {
+      "types": "./dist/erklaerung/index.d.ts",
+      "import": "./dist/erklaerung/index.js"
     }
   },
   "scripts": {
@@ -74,6 +110,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
     "zod": "^3.25.76"
   },
   "devDependencies": {

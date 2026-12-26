@@ -106,12 +106,17 @@ describe("addons/p2d2Selector: Registrierung und Menü", () => {
 describe("addons/p2d2Selector: Isolation", () => {
   it("enthält Einstieg, Komponente, Store, reine Module", () => {
     expect(files.map(rel).sort()).toEqual([
+      "components/P2d2Konto.vue",
       "components/P2d2Selector.vue",
       "index.js",
       "js/debug.js",
       "js/fit.js",
+      "js/gebiete.js",
+      "js/konto.js",
       "js/layerControl.js",
+      "js/menue.js",
       "js/motion.js",
+      "js/navigation.js",
       "js/runtime.js",
       "js/selection.js",
       "js/wfsRequest.js",
@@ -134,11 +139,12 @@ describe("addons/p2d2Selector: Isolation", () => {
     ...code.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g),
   ].map((m) => m[1]);
 
-  it("keine Importe aus src/, @/, @p2d2/core, @masterportal oder anderen Add-ons; ol nur in js/runtime.js", () => {
+  it("keine Importe aus src/, @/, @p2d2/core, @masterportal oder anderen Add-ons; ol nur in js/runtime.js, Portal-Store nur in index.js", () => {
     for (const f of files) {
       const code = stripAll(read(f));
       for (const spec of importsOf(code)) {
         if (rel(f) === "js/runtime.js" && /^ol\//.test(spec)) continue;
+        if (rel(f) === "index.js" && spec === "@appstore/index.js") continue;
         expect(spec, `${rel(f)}: ${spec}`).toMatch(/^(vuex|\.\/|\.\.\/(js|store|components|locales)\/)/);
         expect(spec, `${rel(f)}: ${spec}`).not.toMatch(/src\/|^@|p2d2Crs|p2d2FeatureEditor/);
       }
@@ -146,10 +152,11 @@ describe("addons/p2d2Selector: Isolation", () => {
     }
   });
 
-  it("js/runtime.js importiert nur ol/format/GeoJSON, ol/proj, ./debug.js und ./fit.js", () => {
+  it("js/runtime.js importiert nur ol/format/GeoJSON, ol/proj, ./debug.js, ./fit.js und ./konto.js", () => {
     expect(importsOf(stripAll(read(join(DIR, "js/runtime.js")))).sort()).toEqual([
       "./debug.js",
       "./fit.js",
+      "./konto.js",
       "ol/format/GeoJSON.js",
       "ol/proj.js",
     ]);

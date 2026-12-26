@@ -1,0 +1,48 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Kopf der Prüf- und Exportlisten: Wechsel zwischen den Stufen, Filter, Störung
+import { KLASSEN } from "@p2d2/core/klassen";
+import { qsRechte, type leseFilter } from "../../lib/qs";
+
+interface Props {
+  /** Prüfstufe; die Exportliste nennt stattdessen ihren Titel */
+  stufe?: 1 | 2;
+  titel?: string;
+  text: string;
+  filter: Awaited<ReturnType<typeof leseFilter>>;
+  stoerung: string;
+}
+const { stufe, titel, text, filter, stoerung } = Astro.props;
+const { qs1, qs2 } = qsRechte(Astro);
+const STUFEN = ["Erste Prüfung", "Zweite Prüfung"];
+---
+
+{stufe && qs1 && qs2 && (
+  <nav aria-label="Prüfstufe" class="flex gap-4 mb-4">
+    {STUFEN.map((name, i) => (
+      <a href={`/qs/${i + 1}`} aria-current={stufe === i + 1 ? "page" : undefined} class:list={["pb-1 border-b-2", stufe === i + 1 ? "border-green-700 text-green-800 font-semibold" : "border-transparent text-blue-700 underline"]}>{name}</a>
+    ))}
+  </nav>
+)}
+<h1 class="font-poppins font-bold text-3xl text-gray-900 mb-2">{stufe ? STUFEN[stufe - 1] : titel}</h1>
+<p class="text-gray-700 mb-6">{text}</p>
+{stoerung && <p role="alert" class="mb-6 p-3 rounded-md bg-red-50 text-red-800">{stoerung}</p>}
+
+<form class="flex flex-wrap items-end gap-4 mb-6">
+  <label class="text-sm text-gray-700">
+    <span class="block">Kommune</span>
+    <select name="kommune" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+      <option value="">alle</option>
+      {filter.kommunen.map((k) => <option value={k.wpName} selected={k.wpName === filter.kommune}>{k.titel}</option>)}
+    </select>
+  </label>
+  <label class="text-sm text-gray-700">
+    <span class="block">Klasse</span>
+    <select name="klasse" class="border border-gray-400 rounded-md bg-white px-3 py-2">
+      <option value="">alle</option>
+      {KLASSEN.map((k) => <option value={k.featureType} selected={k.featureType === filter.klasse}>{k.labelMehrzahl}</option>)}
+    </select>
+  </label>
+  <button class="px-4 py-2 rounded-md text-white bg-green-700 hover:bg-green-800">Anzeigen</button>
+</form>

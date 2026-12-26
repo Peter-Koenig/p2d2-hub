@@ -13,6 +13,8 @@ export interface SessionData {
   roles: string[];
   memberships?: Membership[];
   preferences?: UserPreferences;
+  /** Fassung der im Profil bestätigten Beitragserklärung */
+  erklaerung?: string;
   expiresAt: number;
 }
 

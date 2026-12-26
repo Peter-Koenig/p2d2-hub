@@ -7,6 +7,7 @@
 // focusKommune: README, Abschnitt „p2d2Selector“.
 
 import {selectionSignature, toggleSelection, validateSelection, findKategorie, findKommune} from "../js/selection.js";
+import {bereiteEbeneVor, bestandUrl, kommuneStufe} from "../js/gebiete.js";
 import {readStage, selectionRequest} from "../js/wfsRequest.js";
 import {zoomTarget, zoomToResolution} from "../js/zoom.js";
 import {DEFAULT_FIT_MODE, EDGE_PADDING, fitTarget, menuPadding, shiftCenter} from "../js/fit.js";
@@ -61,6 +62,8 @@ export function createActions ({
     focusDurationMs = 0, fitMode = DEFAULT_FIT_MODE, debug = () => undefined
 }) {
     const layerControl = createLayerControl({fetch, readFeatures, debug});
+    // Zähler gegen überholte Abfragen des Bestands (ladeGebiete).
+    let lauf = 0;
 
     /**
      * Fehler der Auswahl: Status im Panel, Meldung über Alerting, Konsole.
@@ -85,13 +88,126 @@ export function createActions ({
     }
 
     /**
+     * Auswahl-Layer in der 2D-Karte.
+     * @returns {Object|undefined} OL-Layer.
+     */
+    function selectionLayer () {
+        return getMap()?.getAllLayers?.().find(l => l.get("id") === layerId);
+    }
+
+    /**
      * Vektorquelle des Auswahl-Layers in der 2D-Karte.
      * @returns {Object|null} Quelle oder null.
      */
     function layerSource () {
-        const layer = getMap()?.getAllLayers?.().find(l => l.get("id") === layerId);
+        return selectionLayer()?.getSource?.() ?? null;
+    }
 
-        return layer?.getSource?.() ?? null;
+    /**
+     * Statusmeldung des Loaders in den Store.
+     * @param {Object} context Store-Kontext.
+     * @param {{status: string, count?: number, error?: string}} event Meldung.
+     * @returns {void}
+     */
+    function reportStatus (context, event) {
+        if (event.status === "error") {
+            reportError(context, event.error);
+        }
+        else {
+            context.commit("setLayerStatus", event);
+        }
+    }
+
+    /**
+     * Zoomt auf ein Gebiet: feinste Stufe, bei der es neben dem Menü ganz sichtbar ist.
+     * @param {number[]} extent Extent in der View-Projektion.
+     * @param {Object} rootGetters Root-Getter.
+     * @returns {void}
+     */
+    function focusExtent (extent, rootGetters) {
+        const view = getMap()?.getView?.(),
+            size = getMap()?.getSize?.();
+
+        if (!view || !Array.isArray(size)) {
+            return;
+        }
+        const padding = menuPadding(rootGetters, size[0]);
+
+        // Ohne sichtbare Fläche neben dem Menü bleibt der Ausschnitt.
+        if (size[0] <= padding[1] + padding[3] || size[1] <= padding[0] + padding[2]) {
+            return;
+        }
+        const target = fitTarget({extent, size, padding, resolutions: view.getResolutions(), mode: "ceil"});
+
+        if (view.getAnimating?.()) {
+            view.cancelAnimations();
+        }
+        view.animate({center: target.center, resolution: target.resolution, duration: focusDurationMs});
+    }
+
+    /**
+     * Zeigt die Container der Auswahl mit den Angaben zu vorhandenen Objekten.
+     * Rolle und Beschriftung entstehen bei jedem Laden neu, auch nach einem
+     * Projektionswechsel.
+     * @param {Object} context Store-Kontext.
+     * @param {Object} source Vektorquelle.
+     * @param {{kommune: Object, kategorie: Object}} auswahl Auswahl.
+     * @param {{bestand: string, container: string}} urls Requests.
+     * @returns {Promise<void>} Fertig, sobald ein Loader gesetzt oder ein Fehler gemeldet ist.
+     */
+    async function ladeGebiete (context, source, auswahl, urls) {
+        const {commit} = context,
+            mine = ++lauf;
+
+        layerControl.load(source, null, () => undefined);
+        commit("setLayerStatus", {status: "loading"});
+        try {
+            const response = await fetch(urls.bestand);
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const treffer = (await response.json())?.features;
+
+            if (mine !== lauf) {
+                return;
+            }
+            if (!Array.isArray(treffer)) {
+                throw new Error("Antwort ist keine FeatureCollection");
+            }
+            const bestand = treffer.map(f => f.properties),
+                stufe = kommuneStufe(auswahl, bestand);
+
+            commit("setStufe", {stufe});
+            selectionLayer()?.setDeclutter?.(true);
+            debug("load", {signature: selectionSignature(auswahl), url: urls.container});
+            layerControl.load(source, urls.container, event => reportStatus(context, event), features => {
+                const ebene = bereiteEbeneVor(stufe, features, bestand);
+
+                commit("setStufe", {stufe, hinweis: ebene.hinweis});
+                return ebene.features;
+            });
+        }
+        catch (error) {
+            if (mine === lauf) {
+                reportError(context, error?.message ?? String(error));
+            }
+        }
+    }
+
+    /**
+     * Merkt eine Auswahl und überträgt sie auf die Karte.
+     * @param {Object} context Store-Kontext.
+     * @param {{kommuneSlug: (string|null), kategorieSlug: (string|null)}} next Auswahl.
+     * @returns {void}
+     */
+    function uebernimm ({state, commit, dispatch}, next) {
+        commit("setSelected", next);
+        dispatch("applySelection", {
+            ...next,
+            kommune: findKommune(state.selection, next.kommuneSlug),
+            kategorie: findKategorie(state.selection, next.kategorieSlug)
+        });
     }
 
     /**
@@ -277,16 +393,34 @@ export function createActions ({
             if (next.kommuneSlug === state.kommuneSlug && next.kategorieSlug === state.kategorieSlug) {
                 return;
             }
-            commit("setSelected", next);
-            dispatch("applySelection", {
-                ...next,
-                kommune: findKommune(state.selection, next.kommuneSlug),
-                kategorie: findKategorie(state.selection, next.kategorieSlug)
-            });
+            uebernimm({state, commit, dispatch}, next);
         },
 
         /**
-         * Überträgt eine Auswahl auf Karte und Layer (synchron).
+         * Zeigt eine Auswahl von außen, z. B. aus der rechten Leiste. Anders als
+         * beim Kachelklick hebt dieselbe Auswahl nichts auf, sondern führt zurück
+         * zur Kommune.
+         * @param {Object} context Store-Kontext.
+         * @param {{kommuneSlug: string, kategorieSlug: string}} ziel Auswahl.
+         * @returns {void}
+         */
+        zeige (context, {kommuneSlug, kategorieSlug}) {
+            const {state} = context,
+                kommune = findKommune(state.selection, kommuneSlug);
+
+            if (!kommune || !findKategorie(state.selection, kategorieSlug)) {
+                return;
+            }
+            if (state.stufe && kommuneSlug === state.kommuneSlug && kategorieSlug === state.kategorieSlug) {
+                focusKommune(context, kommune);
+                return;
+            }
+            uebernimm(context, {kommuneSlug, kategorieSlug});
+        },
+
+        /**
+         * Überträgt eine Auswahl auf Karte und Layer (synchron; nur der Bestand
+         * an Objekten wird vor den Containern asynchron geladen, ladeGebiete).
          * @param {Object} context Store-Kontext.
          * @param {{kommuneSlug: (string|null), kategorieSlug: (string|null), kommune: (Object|null), kategorie: (Object|null)}} next Auswahl.
          * @returns {void}
@@ -300,6 +434,10 @@ export function createActions ({
             }
             commit("setAppliedSignature", signature);
             debug("selection", {signature});
+            lauf += 1;
+            if (state.stufe) {
+                commit("setStufe", {stufe: null});
+            }
 
             if (!next.kommune) {
                 commit("setFocusedSlug", null);
@@ -328,28 +466,37 @@ export function createActions ({
                 layerControl.load(source, null, event => commit("setLayerStatus", event));
                 return;
             }
-            let request;
+            let urls;
 
             try {
                 if (!state.stage) {
                     throw new Error(state.stageError ?? "Stage-Werte (p2d2-editor-config.json) nicht geladen");
                 }
-                request = selectionRequest({kommune: next.kommune, kategorie: next.kategorie, stage: state.stage});
+                urls = {
+                    container: selectionRequest({kommune: next.kommune, kategorie: next.kategorie, stage: state.stage}).url,
+                    bestand: bestandUrl({...next, stage: state.stage})
+                };
             }
             catch (error) {
                 layerControl.load(source, null, () => undefined);
                 reportError(context, error?.message ?? String(error));
                 return;
             }
-            debug("load", {signature, url: request.url, cql: request.cql});
-            layerControl.load(source, request.url, event => {
-                if (event.status === "error") {
-                    reportError(context, event.error);
-                }
-                else {
-                    commit("setLayerStatus", event);
-                }
-            });
+            ladeGebiete(context, source, next, urls);
+        },
+
+        /**
+         * Zoomt auf ein gezeigtes Gebiet.
+         * @param {Object} context Store-Kontext.
+         * @param {Object} gebiet Gebiet.
+         * @returns {void}
+         */
+        zoomeAuf ({rootGetters}, gebiet) {
+            const feature = layerSource()?.getFeatures().find(f => f.get("gebiet_id") === gebiet.gebietId);
+
+            if (feature) {
+                focusExtent(feature.getGeometry().getExtent(), rootGetters);
+            }
         }
     };
 }

@@ -87,10 +87,10 @@ const ORDER_FALLBACK = 999;
 
 /**
  * Darstellungsgrenze der Standalone-Kachelmatrix: `KategorienGrid.astro`
- * zeigt nach der Sortierung nur die ersten 12 Kategorien. Die Auswahl im
+ * zeigt nach der Sortierung nur die ersten 13 Kategorien. Die Auswahl im
  * Masterportal folgt derselben Grenze.
  */
-export const MAX_KATEGORIEN = 12;
+export const MAX_KATEGORIEN = 13;
 
 const byOrderThenSlug = (a, b) =>
   a.order - b.order || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0);

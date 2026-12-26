@@ -26,9 +26,6 @@ const categoryMap: Record<string, { containerType?: string }> = {};
 for (const kategorie of kategorien) {
     categoryMap[kategorie.slug] = { containerType: kategorie.containerType };
 }
-import { getUserSession } from "../lib/auth/session";
-const _session = getUserSession(Astro.locals);
-console.log('[SESSION-TEST]', JSON.stringify(_session, null, 2));
 ---
 
 <BaseLayout title="P2D2">
@@ -76,6 +73,23 @@ console.log('[SESSION-TEST]', JSON.stringify(_session, null, 2));
         } from "../utils/tab-persistence";
         import { EventConsole } from "../components/EventConsole";
         import { initializeCrossWindowBridge } from "../utils/cross-window-events";
+        import { mapState } from "../utils/map-state";
+
+        // Link auf eine Kategorie (/?kommune=koeln&kategorie=grabflure): dieselben
+        // Klicks wie auf die Kacheln, sobald die letzte Auswahl wiederhergestellt ist
+        addEventListener("load", () => {
+            const wunsch = new URLSearchParams(location.search);
+            const kommune = wunsch.get("kommune");
+            const kategorie = wunsch.get("kategorie");
+            // Der Willkommenstext würde die gewünschte Karte verdecken
+            if (kommune && kategorie) document.getElementById("map-onboarding-start")?.click();
+            const waehle = (merkmal: string, slug: string) =>
+                document.querySelector<HTMLElement>(`[${merkmal}="${CSS.escape(slug)}"]`)?.click();
+            setTimeout(() => {
+                if (kommune && mapState.getSelectedKommune()?.slug !== kommune) waehle("data-kommune-slug", kommune);
+                if (kategorie && mapState.getSelectedCategory() !== kategorie) waehle("data-category-slug", kategorie);
+            }, 300);
+        });
 
         // Tab-Umschaltung
         const tabButtons = document.querySelectorAll(".tab-button");

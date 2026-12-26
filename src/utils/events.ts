@@ -123,6 +123,7 @@ export interface KommunenFocusDetail {
   projection?: string;
   extra?: any;
   slug?: string;
+  title?: string;
   wpName?: string;
   osmAdminLevels?: number[];
 }

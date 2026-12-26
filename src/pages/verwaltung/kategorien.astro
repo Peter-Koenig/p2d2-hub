@@ -1,0 +1,62 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Kategorien der eigenen Kommune mit Weg zur Karte
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { getUserSession } from "../../lib/auth/session";
+import { ladeKategorien, type KategorieZeile } from "../../lib/editor/einheit";
+import { protokolliere } from "../../lib/editor/route";
+import { leseKontext } from "../../lib/editor/umgebung";
+import { getAllKommunen } from "../../utils/kommune-utils";
+
+const session = getUserSession(Astro.locals);
+if (!session.isAuthenticated || !session.roles.includes("verwaltung")) return Astro.redirect("/");
+const wpNamen = (session.memberships ?? []).flatMap((m) => (m.type === "kommune" && m.wp_name ? [m.wp_name.normalize("NFC")] : []));
+const kommunen = (await getAllKommunen()).filter((k) => wpNamen.includes(k.wpName.normalize("NFC")));
+
+let zeilen: KategorieZeile[] = [];
+let stoerung = "";
+try {
+  if (kommunen.length > 0) zeilen = await ladeKategorien(leseKontext(), kommunen.map((k) => k.wpName));
+} catch (e) {
+  if (!(e instanceof ApiFehler)) throw e;
+  protokolliere("Kategorien", e);
+  stoerung = e.message;
+  Astro.response.status = e.status;
+}
+const eintraege = kommunen.flatMap((k) => zeilen.filter((z) => z.wpName.normalize("NFC") === k.wpName.normalize("NFC")).map((z) => ({ ...z, kommune: k })));
+---
+
+<BaseLayout title="Kategorien (intern) | p2d2">
+  <section class="w-full max-w-3xl mx-auto px-6 py-10">
+    <h1 class="font-poppins font-bold text-3xl text-gray-900 mb-6">Kategorien (intern)</h1>
+    {stoerung && <p role="alert" class="mb-6 p-3 rounded-md bg-red-50 text-red-800">{stoerung}</p>}
+    {!stoerung && eintraege.length === 0 && <p class="text-gray-700">Für Ihr Konto gibt es keine Kategorien.</p>}
+
+    {eintraege.length > 0 && (
+      <table class="w-full bg-white rounded-xl border border-gray-200 text-left">
+        <thead class="text-sm text-gray-700 border-b border-gray-300">
+          <tr><th class="p-3">Kategorie</th><th class="p-3 text-right">Objekte</th></tr>
+        </thead>
+        <tbody>
+          {eintraege.map((z) => (
+            <tr class="border-b border-gray-100">
+              <td class="p-3">
+                <a class="text-blue-700 underline" href={`/?${new URLSearchParams({ kommune: z.kommune.slug, kategorie: z.thema })}`} data-kommune={z.kommune.slug} data-kategorie={z.thema}>
+                  Kategorie {z.mehrzahl} in {z.kommune.title}
+                </a>
+              </td>
+              <td class="p-3 text-right">{z.anzahl.toLocaleString("de-DE")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+    {kommunen.map((k) => (
+      <p class="mt-4 text-sm text-gray-700">
+        <a class="text-blue-700 underline" href={`/feeds/${encodeURIComponent(k.wpName)}.atom`}>Freigegebene Daten für {k.title} als Feed (Atom/GeoRSS)</a>
+      </p>
+    ))}
+  </section>
+</BaseLayout>
