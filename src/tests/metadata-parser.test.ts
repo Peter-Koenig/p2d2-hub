@@ -165,6 +165,16 @@ describe("parseMetadata — beide Formate gleichzeitig", () => {
   });
 });
 
+describe("parseMetadata — Beitragserklärung (Keycloak)", () => {
+  it("liest die Fassung und übergeht alles andere", () => {
+    expect(parseMetadata({ p2d2: { beitragserklaerung: "2026-12" } }).erklaerung).toBe("2026-12");
+    for (const wert of [undefined, "", true, ["2026-12"], { fassung: "2026-12" }, "x".repeat(21)]) {
+      expect(parseMetadata({ p2d2: { beitragserklaerung: wert } }).erklaerung).toBeUndefined();
+    }
+    expect(parseMetadata({ "p2d2.beitragserklaerung": "2026-12" }).erklaerung).toBeUndefined();
+  });
+});
+
 describe("parseMetadata — defensive Eingaben", () => {
   it("liefert sichere Defaults bei leer/undefined/Nicht-Objekt", () => {
     expect(parseMetadata(undefined)).toEqual({ memberships: [], preferences: {} });

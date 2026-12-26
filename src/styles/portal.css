@@ -1,0 +1,38 @@
+/* SPDX-FileCopyrightText: 2026 p2d2 Contributors */
+/* SPDX-License-Identifier: EUPL-1.2 */
+/* p2d2: Gestaltung in der Leiste des Masterportals (BaseLayout, data-ansicht="portal") */
+/* Schrift und Farben wie im Portal: src/assets/css/fonts.css und variables.scss des Masterportals */
+@font-face {
+  font-family: "Roboto";
+  src: url("/fonts/roboto-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto";
+  src: url("/fonts/roboto-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+html[data-ansicht="portal"] {
+  --font-sans: "Roboto", Arial, sans-serif;
+  --font-inter: var(--font-sans);
+  --font-poppins: var(--font-sans);
+  --font-display: var(--font-sans);
+  --color-green-700: #3c5f94;
+  --color-green-800: #2d4870;
+  --color-blue-700: #3c5f94;
+  background: #fff;
+  font-family: var(--font-sans);
+
+  & body { min-height: 0; }
+  /* Rand, damit Fokusrahmen nicht abgeschnitten werden */
+  & main { padding: 0.25rem; }
+  & main > section { max-width: none; padding: 0; }
+  /* Den Titel zeigt die Leiste selbst */
+  & h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  & :is(.bg-green-700, .ed-haupt) { border-radius: 50rem; }
+  & .ed-haupt { border-color: #3c5f94; background: #3c5f94; }
+  & :is(table, article, main > section > section, form.bg-white) { border-radius: 0.5rem; }
+}

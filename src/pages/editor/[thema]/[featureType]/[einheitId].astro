@@ -1,0 +1,287 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Editor für die Objekte einer Arbeitseinheit, für alle Feature-Klassen
+import BaseLayout from "../../../../layouts/BaseLayout.astro";
+import "../../../../styles/editor.css";
+import { ERKLAERUNG_FASSUNG, ERKLAERUNG_LINKS } from "@p2d2/core/erklaerung";
+import { findeKlasse } from "@p2d2/core/klassen";
+import { gebietAdresse } from "@p2d2/core/navigation";
+import { ABSCHLUSSPUNKTE, ApiFehler, pruefeVerwaltung } from "@p2d2/core/sitzungen";
+import { getUserSession } from "../../../../lib/auth/session";
+import { ladeEinheitAngaben, type EinheitAngaben } from "../../../../lib/editor/einheit";
+import { protokolliere } from "../../../../lib/editor/route";
+import { leseKontext } from "../../../../lib/editor/umgebung";
+import { leseAufrufer } from "../../../../lib/editor/zugriff";
+import { getAllKommunen } from "../../../../utils/kommune-utils";
+import { PRUEFPUNKT_TEXT, sperrText, ZUSTAND_TEXT } from "../../../../lib/editor/texte";
+import type { EditorDaten } from "../../../../components/editor/app";
+
+const { thema = "", featureType = "", einheitId = "" } = Astro.params;
+
+// Lesezeichen aus der Zeit, als sich Grabflure und Gräber ein Thema teilten
+const eigenesThema = findeKlasse(featureType)?.thema;
+if (eigenesThema && eigenesThema !== thema) return Astro.redirect(`/editor/${eigenesThema}/${featureType}/${encodeURIComponent(einheitId)}`);
+
+// Aus der Wahl eines Teilgebiets geöffnet: Dorthin geht es auch zurück
+const gebiet = Astro.url.searchParams.get("gebiet") ?? "";
+const auswahl = /^\d{1,9}$/.test(gebiet) ? gebietAdresse(thema, Number(gebiet), featureType) : null;
+const anmelden = `/api/auth/login?returnTo=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`;
+
+let einheit: EinheitAngaben | null = null;
+let stoerung = "";
+if (/^\d{1,9}$/.test(einheitId)) {
+  try {
+    einheit = await ladeEinheitAngaben(leseKontext(), thema, featureType, Number(einheitId));
+  } catch (e) {
+    if (!(e instanceof ApiFehler)) throw e;
+    protokolliere("Editorseite", e);
+    stoerung = e.message;
+    Astro.response.status = e.status;
+  }
+}
+
+let geschuetzt = false;
+if (einheit) {
+  try {
+    pruefeVerwaltung(await leseAufrufer(Astro, "openSession"), einheit.wpName);
+    geschuetzt = einheit.klasse.modi.includes("geschuetzt");
+  } catch (e) {
+    if (!(e instanceof ApiFehler)) throw e;
+  }
+}
+const offen = einheit !== null && einheit.freigegeben && einheit.klasse.modi.includes("offen");
+// Nicht veröffentlichte Einheiten sind für Unberechtigte nicht erkennbar
+if (!offen && !geschuetzt) einheit = null;
+if (!einheit && !stoerung) Astro.response.status = 404;
+
+const kommune = einheit && (await getAllKommunen()).find((k) => k.wpName.normalize("NFC") === einheit!.wpName.normalize("NFC"));
+const daten: EditorDaten | null = einheit && {
+  klasse: einheit.klasse,
+  einheitId: einheit.einheitId,
+  projektion: kommune?.map?.projection ?? "EPSG:3857",
+  grenze: einheit.grenze,
+  ausdehnung: einheit.ausdehnung,
+  maengel: einheit.maengel,
+  auswahl,
+};
+const datum = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "short", timeStyle: "short" });
+const HERKUNFT = { abschluss: "", timeout: "nach Ablauf gesichert", ruecksetzen: "zurückgesetzt" };
+const PRUEFTEXT: Record<(typeof ABSCHLUSSPUNKTE)[number], string> = {
+  kein_spam: "Die Änderungen sind ernst gemeint und enthalten nichts Sachfremdes.",
+  zuordnung: "Alle Objekte liegen am richtigen Ort und gehören in diese Arbeitseinheit.",
+  vollstaendig: "Alle Objekte der Arbeitseinheit sind bearbeitet.",
+  attribute: "Die Angaben zu den Objekten sind geprüft.",
+};
+const { isAuthenticated } = getUserSession(Astro.locals);
+const pruefbar = isAuthenticated && ["qs1_ausstehend", "gesperrt"].includes(einheit?.zustand ?? "");
+const w = einheit?.klasse.werkzeuge;
+const WERKZEUGE = [
+  { id: "auswahl", zeichen: "➤", label: "Auswählen", taste: "s", da: true },
+  { id: "verschieben", zeichen: "✥", label: "Verschieben", taste: "m", da: w?.verschieben },
+  { id: "drehen", zeichen: "⟳", label: "Drehen", taste: "r", da: w?.drehen },
+  { id: "stuetzpunkte", zeichen: "⬡", label: "Stützpunkte", taste: "e", da: w?.stuetzpunkte },
+];
+---
+
+<BaseLayout title={einheit ? `${einheit.bezeichnung} bearbeiten | p2d2` : "Editor | p2d2"} showFooter={false}>
+  <header slot="header" class="ed-kopf">
+    <a href="/" class="ed-marke"><img src="/images/logo.svg" alt="" /> p2d2</a>
+    {einheit && <h1>{einheit.klasse.label}: {einheit.bezeichnung}</h1>}
+  </header>
+
+  {!einheit && (
+    <div class="ed-leer">
+      <h1>{stoerung || "Diese Arbeitseinheit gibt es nicht oder sie ist nicht veröffentlicht."}</h1>
+      <p><a href="/" data-zurueck>Zur Startseite</a> oder <a href={anmelden}>als Verwaltung anmelden</a></p>
+    </div>
+  )}
+
+  {einheit && (
+    <div id="ed-arbeitsbereich" class="ed-arbeitsbereich">
+      <div class="ed-leiste" role="toolbar" aria-label="Werkzeuge">
+        {WERKZEUGE.filter((x) => x.da).map((x) => (
+          <button type="button" data-werkzeug={x.id} data-taste={x.taste} aria-pressed="false" title={`${x.label} (${x.taste.toUpperCase()})`}>
+            <span aria-hidden="true">{x.zeichen}</span>{x.label}
+          </button>
+        ))}
+        {w?.stuetzpunkte && (
+          <button type="button" id="ed-punkt-loeschen" title="Zuletzt angetippten Punkt löschen (Entf oder Alt+Klick)" disabled>
+            <span aria-hidden="true">⌫</span>Punkt löschen
+          </button>
+        )}
+        <hr />
+        <button type="button" id="ed-zurueck" title="Rückgängig (Strg+Z)" disabled><span aria-hidden="true">↶</span>Rückgängig</button>
+        <button type="button" id="ed-vor" title="Wiederholen (Strg+Y)" disabled><span aria-hidden="true">↷</span>Wiederholen</button>
+        <button type="button" id="ed-naechstes" data-taste="n" title="Nächstes Objekt vom Stapel in die Mitte der Karte holen (N)" hidden><span aria-hidden="true">⧉</span>Vom Stapel</button>
+        <button type="button" id="ed-alles" title="Ganze Arbeitseinheit zeigen"><span aria-hidden="true">⤢</span>Alles zeigen</button>
+      </div>
+
+      <div id="ed-karte" class="ed-karte"></div>
+      <div id="ed-meldungen" class="ed-meldungen" role="status"></div>
+
+      <aside class="ed-seite" aria-label="Angaben zum Objekt">
+        <h2 id="ed-auswahl"></h2>
+        <p id="ed-flaeche" class="ed-klein"></p>
+        <div id="ed-formular"></div>
+        <details id="ed-objekte" class="ed-objekte">
+          <summary>Alle Objekte</summary>
+          <label class="ed-feld"><span>Suchen</span><input type="search" id="ed-suche" autocomplete="off" /></label>
+          <ul id="ed-liste"></ul>
+          <p id="ed-liste-rest" class="ed-klein"></p>
+        </details>
+        <div class="ed-optionen">
+          <div id="ed-hintergrund"></div>
+          {w?.fangen && <label class="ed-haken"><input type="checkbox" id="ed-fangen" checked />An Nachbarn einrasten</label>}
+        </div>
+      </aside>
+
+      <footer class="ed-fuss">
+        <span id="ed-status" class="ed-status" role="status"></span>
+        <span id="ed-zaehler"></span>
+        <span id="ed-ablauf" class="ed-klein"></span>
+        <button type="button" id="ed-sichern" disabled>Jetzt sichern</button>
+        <button type="button" id="ed-abbrechen">Abbrechen</button>
+        <button type="button" id="ed-abschliessen" class="ed-haupt">Abschließen</button>
+      </footer>
+
+      <dialog id="ed-start" class="ed-dialog" aria-labelledby="ed-start-titel">
+        <form id="ed-start-form">
+          <h2 id="ed-start-titel">{einheit.bezeichnung} bearbeiten</h2>
+          <p>{einheit.anzahl} Objekte, Zustand: {ZUSTAND_TEXT[einheit.zustand] ?? einheit.zustand}</p>
+          {einheit.maengel.length > 0 && (
+            <div class="ed-hinweis">
+              <p>{einheit.maengel.length === 1 ? "Die Prüfung hat 1 Mangel gefunden:" : `Die Prüfung hat ${einheit.maengel.length} Mängel gefunden:`}</p>
+              <ul class="ed-maengel">
+                {einheit.maengel.map((m) => (
+                  <li>{m.feature === null ? "Ganze Arbeitseinheit" : "Einzelnes Objekt"}, {m.punkt ? PRUEFPUNKT_TEXT[m.punkt].kurz : "Einwand"}: {m.beschreibung}</li>
+                ))}
+              </ul>
+              {einheit.maengel.some((m) => m.feature !== null) && <p class="ed-klein">Betroffene Objekte sind in der Objektliste gekennzeichnet.</p>}
+            </div>
+          )}
+          {einheit.zustand === "qs2_ausstehend" && (
+            <p class="ed-hinweis">Die geprüften Änderungen bleiben veröffentlicht, bis eine neue Fassung die erste Prüfung bestanden hat.</p>
+          )}
+          {einheit.bearbeitbar ? (
+            <Fragment>
+              {geschuetzt && offen ? (
+                <fieldset>
+                  <legend>Bearbeiten als</legend>
+                  <label class="ed-haken"><input type="radio" name="modus" value="geschuetzt" checked />Verwaltung</label>
+                  <label class="ed-haken"><input type="radio" name="modus" value="offen" />Ohne Konto, mit anschließender Prüfung</label>
+                </fieldset>
+              ) : (
+                <input type="hidden" name="modus" value={geschuetzt ? "geschuetzt" : "offen"} />
+              )}
+              <label class="ed-feld">
+                <span>Ausgangsstand</span>
+                <select name="basisVersion">
+                  {einheit.versionen.map((v, i) => (
+                    <option value={v.nr}>
+                      {[`Version ${v.nr}${i === 0 ? " (neueste)" : ""} vom ${datum(v.erstellt)}`, `${v.geaendert} geändert`, HERKUNFT[v.herkunft], v.publikationsfaehig ? "" : "nicht freigegeben"].filter(Boolean).join(", ")}
+                    </option>
+                  ))}
+                  <option value="0">{einheit.versionen.length ? "Ursprünglicher Import" : "Import (noch keine Version)"}</option>
+                </select>
+              </label>
+              {Astro.locals.user.erklaerung !== ERKLAERUNG_FASSUNG && (
+                <label class="ed-haken ed-erklaerung">
+                  <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} checked={!Astro.locals.user.isAnonymous} required autocomplete="off" />
+                  <span>
+                    Ich bin damit einverstanden, dass meine Änderungen nach der Veröffentlichung in{" "}
+                    <a href={ERKLAERUNG_LINKS.osm} target="_blank" rel="noopener">OpenStreetMap</a> unter der{" "}
+                    <a href={ERKLAERUNG_LINKS.odbl} target="_blank" rel="noopener">Open Database License (ODbL)</a> stehen.
+                    Die Kommune erhält dieselben Änderungen für ihre Fachdaten unter ihrer eigenen Lizenz.
+                  </span>
+                </label>
+              )}
+            </Fragment>
+          ) : (
+            <p class="ed-hinweis">{sperrText(einheit.zustand)}</p>
+          )}
+          {pruefbar && <p class="ed-klein"><a href={`/qs/1/${einheit.klasse.featureType}/${einheit.einheitId}`}>Änderungen in der Prüfansicht ansehen</a></p>}
+          {!isAuthenticated && einheit.bearbeitbar && (
+            <p class="ed-klein">
+              Gerne kannst Du auch einen <a href={anmelden}>Account</a> erstellen, der nur(!) solche Angaben speichert.
+            </p>
+          )}
+          <p id="ed-start-meldung" class="ed-dialogmeldung" role="alert"></p>
+          <div class="ed-knoepfe">
+            {auswahl ? <a href={auswahl}>Zurück zur Auswahl</a> : <a href="/" data-zurueck>Zurück</a>}
+            {einheit.bearbeitbar && <button id="ed-start-knopf" class="ed-haupt">Bearbeitung starten</button>}
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="ed-wieder" class="ed-dialog" aria-label="Nicht gesicherte Änderungen">
+        <form method="dialog">
+          <h2>Nicht gesicherte Änderungen gefunden</h2>
+          <p>In diesem Browser liegen Änderungen an <strong id="ed-wieder-anzahl"></strong> Objekten, die den Server nicht erreicht haben.</p>
+          <div class="ed-knoepfe">
+            <button value="verwerfen">Verwerfen</button>
+            <button value="uebernehmen" class="ed-haupt">Übernehmen</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="ed-fertig" class="ed-dialog" aria-labelledby="ed-fertig-titel">
+        <form method="dialog">
+          <h2 id="ed-fertig-titel">Bearbeitung abschließen</h2>
+          <p><strong id="ed-fertig-anzahl"></strong> Objekte sind geändert.</p>
+          <fieldset id="ed-fertig-felder">
+            <div id="ed-pruefliste">
+              <p>Für die Freigabe bitte alle Punkte bestätigen:</p>
+              {ABSCHLUSSPUNKTE.map((p) => (
+                <label class="ed-haken"><input type="checkbox" name="pruefpunkt" value={p} />{PRUEFTEXT[p]}</label>
+              ))}
+            </div>
+            <label class="ed-feld"><span>Kommentar (freiwillig)</span><textarea name="kommentar" maxlength="500" rows="2"></textarea></label>
+            <div class="ed-knoepfe">
+              <button value="">Weiter bearbeiten</button>
+              <button value="freigeben" id="ed-freigeben" class="ed-fertig">Alles fertig, bitte QS-1</button>
+              <button value="speichern" class="ed-haupt">Speichern ohne Freigabe</button>
+            </div>
+          </fieldset>
+          <p id="ed-fertig-meldung" class="ed-dialogmeldung" role="alert"></p>
+          <ul id="ed-fertig-liste"></ul>
+        </form>
+      </dialog>
+
+      <dialog id="ed-abbruch" class="ed-dialog" aria-label="Bearbeitung abbrechen">
+        <form method="dialog">
+          <h2>Bearbeitung abbrechen?</h2>
+          <p><strong id="ed-abbruch-anzahl"></strong> Objekte sind geändert.</p>
+          <div class="ed-knoepfe">
+            <button value="">Weiter bearbeiten</button>
+            <button value="verwerfen" class="ed-gefahr">Änderungen verwerfen</button>
+            <button value="speichern" class="ed-haupt">Speichern …</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="ed-ende" class="ed-dialog" aria-label="Sitzung abgelaufen">
+        <h2>Sitzung abgelaufen</h2>
+        <p id="ed-ende-text"></p>
+        <div class="ed-knoepfe">
+          <a href="/" data-zurueck>Zur Startseite</a>
+          <a href="" class="ed-haupt">Erneut bearbeiten</a>
+        </div>
+      </dialog>
+      <script type="application/json" id="ed-daten" set:html={JSON.stringify(daten).replaceAll("<", "\\u003c")} />
+    </div>
+  )}
+</BaseLayout>
+
+<script>
+  import { EditorApp } from "../../../../components/editor/app";
+  const daten = document.getElementById("ed-daten");
+  if (daten) {
+    const start = document.getElementById("ed-start") as HTMLDialogElement;
+    start.addEventListener("cancel", (e) => e.preventDefault());
+    document.getElementById("ed-ende")!.addEventListener("cancel", (e) => e.preventDefault());
+    const app = new EditorApp(JSON.parse(daten.textContent!));
+    if (import.meta.env.DEV) Object.assign(window, { p2d2Editor: app });
+    void app.starte();
+  }
+</script>

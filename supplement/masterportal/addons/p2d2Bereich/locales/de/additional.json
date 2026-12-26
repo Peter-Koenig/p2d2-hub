@@ -1,0 +1,8 @@
+{
+    "modules": {
+        "p2d2Bereich": {
+            "name": "Verwaltung und OSM",
+            "laedt": "Seite wird geladen …"
+        }
+    }
+}

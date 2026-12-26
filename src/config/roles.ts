@@ -20,11 +20,41 @@
  *   hasPermission(['editor'], 'openSession')              → false
  */
 export const PERMISSIONS: Record<string, string[]> = {
-  /** Session öffnen (POST /api/workflow/session) */
+  /** Session öffnen (POST /api/editor/sessions) */
   openSession: ["verwaltung"],
 
-  /** Session schliessen (PATCH /api/workflow/session/:id) */
+  /** Entwurf speichern (PUT /api/editor/sessions/:id/entwurf) */
+  saveDraft: ["verwaltung"],
+
+  /** Session schliessen (POST /api/editor/sessions/:id/abschluss) */
   closeSession: ["verwaltung"],
+
+  /** Version als publikationsfähig abschliessen (POST …/abschluss) */
+  markPublishable: ["verwaltung"],
+
+  /** Erste Prüfung entscheiden, auch Rücksetzen, Entsperren und in beiden Stufen wieder öffnen (/api/qs/…) */
+  decideQs1: ["qs1_reviewer"],
+
+  /** Zweite Prüfung: Ankündigung erfassen und Frist starten (/api/qs/2/ankuendigung) */
+  startQs2Period: ["export_admin"],
+
+  /** Zweite Prüfung: Einwand erheben (/api/qs/2/…/einwand) */
+  reportQs2Defect: ["qs2_reviewer", "osm"],
+
+  /** Über Einwände entscheiden; die Verwaltung nur für die eigene Kommune */
+  decideQs2Defect: ["qs1_reviewer", "verwaltung"],
+
+  /** OSM-Export: Datei erzeugen, bestätigen, verwerfen (/api/export) */
+  exportOsm: ["export_admin"],
+
+  /** Freigabe der Daten durch die Kommune, nur für die eigene (/api/veroeffentlichung) */
+  setPublicationRelease: ["verwaltung"],
+
+  /** Zustimmung der lokalen OSM-Gruppe erfassen, Demodaten in echte Daten umstellen (/api/veroeffentlichung) */
+  setOsmRelease: ["export_admin"],
+
+  /** Sperrvermerk setzen und aufheben, nur für die eigene Kommune (/api/sperrvermerke) */
+  setBlockNote: ["verwaltung"],
 };
 
 /**

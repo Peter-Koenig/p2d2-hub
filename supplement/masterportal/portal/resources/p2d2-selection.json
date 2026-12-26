@@ -297,6 +297,14 @@
       "image": "resources/img/p2d2/kategorien/friedhoefe_001.jpg"
     },
     {
+      "slug": "grabflure",
+      "title": "Grabflure",
+      "icon": "friedhof",
+      "order": 1,
+      "containerType": "cemetery",
+      "image": "resources/img/p2d2/kategorien/grabflure_001.jpg"
+    },
+    {
       "slug": "oeffentlicherraum",
       "title": "Öffentlicher Raum",
       "icon": "public-space",

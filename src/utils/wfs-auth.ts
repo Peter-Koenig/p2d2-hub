@@ -15,25 +15,6 @@ import type { WFSCredentials, WFSConfig } from "@p2d2/core/wfst/wfs-url";
 
 export type { WFSCredentials, WFSConfig } from "@p2d2/core/wfst/wfs-url";
 
-interface EnvironmentInfo {
-  isDev: boolean;
-  nodeEnv: string | undefined;
-  hostname: string | undefined;
-}
-
-function detectEnvironment(): EnvironmentInfo {
-  return {
-    isDev:
-      (typeof process !== "undefined" &&
-        process.env.NODE_ENV === "development") ||
-      (typeof window !== "undefined" &&
-        window.location.hostname.includes("local")),
-    nodeEnv: typeof process !== "undefined" ? process.env.NODE_ENV : undefined,
-    hostname:
-      typeof window !== "undefined" ? window.location.hostname : undefined,
-  };
-}
-
 export function isLocalDevEnvironment(): boolean {
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
@@ -51,9 +32,6 @@ export class WFSAuthClient {
   private config: WFSConfig;
 
   constructor(config: Partial<WFSConfig> = {}) {
-    const envInfo = detectEnvironment();
-    const isDev = envInfo.isDev;
-
     let readConfig: WFSConfig;
     try {
       readConfig = createWFSReadConfig({
@@ -85,18 +63,6 @@ export class WFSAuthClient {
         : undefined,
     };
 
-    if (isDev) {
-      console.log("[WFS] Configuration loaded:", {
-        endpoint: this.config.endpoint,
-        workspace: this.config.workspace,
-        namespace: this.config.namespace,
-        hasCredentials: !!(
-          this.config.credentials?.username && this.config.credentials?.password
-        ),
-        timestamp: new Date().toISOString(),
-      });
-    }
-
     if (!this.config.endpoint) {
       throw new Error("[WFS] Endpoint configuration missing");
     }
@@ -108,14 +74,10 @@ export class WFSAuthClient {
       const response = await fetch(capabilitiesUrl);
       const text = await response.text();
 
-      const hasWorkspace =
+      return (
         text.includes(`xmlns:${this.config.workspace}=`) ||
-        text.includes(`<Name>${this.config.workspace}:`);
-
-      console.log(
-        `[WFS-Auth] Workspace '${this.config.workspace}' ${hasWorkspace ? "found" : "NOT FOUND"} in capabilities`,
+        text.includes(`<Name>${this.config.workspace}:`)
       );
-      return hasWorkspace;
     } catch (error) {
       console.error("[WFS-Auth] Workspace validation failed:", error);
       return false;
@@ -134,10 +96,9 @@ export class WFSAuthClient {
     return buildBBoxWFSURLCore(this.config, typeName, bbox, crs);
   }
 
-  private resolveReadURL(url: string): string {
-    const proxyUrl = `/api/wfs-proxy?url=${encodeURIComponent(url)}`;
-    console.log(`[WFS] Using WFS proxy for read access`, proxyUrl);
-    return proxyUrl;
+  /** Adresse über den Stage-Proxy, für Abfragen, die den HTTP-Status selbst auswerten. */
+  resolveReadURL(url: string): string {
+    return `/api/wfs-proxy?url=${encodeURIComponent(url)}`;
   }
 
   async fetchWFS(url: string, options: RequestInit = {}): Promise<Response> {

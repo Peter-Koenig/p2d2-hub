@@ -1,7 +1,7 @@
 version = 1
 
 [[annotations]]
-path = ["**.json", "tsconfig.json", "package.json"]
+path = ["**.json", "tsconfig.json", "package.json", "DATENBANKSTAND"]
 SPDX-FileCopyrightText = "2024-2026 Peter König <peter.koenig@data-dna.eu>"
 SPDX-License-Identifier = "EUPL-1.2"
 
@@ -9,6 +9,17 @@ SPDX-License-Identifier = "EUPL-1.2"
 path = ["public/**"]
 SPDX-FileCopyrightText = "2024-2026 Peter König <peter.koenig@data-dna.eu>"
 SPDX-License-Identifier = "EUPL-1.2"
+
+[[annotations]]
+path = ["public/fonts/roboto-*.woff2"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Google Inc."
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["LICENSES/Apache-2.0.txt"]
+SPDX-FileCopyrightText = "2004 The Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = ["src/content/**"]

@@ -1,0 +1,82 @@
+---
+// SPDX-FileCopyrightText: 2026 p2d2 Contributors
+// SPDX-License-Identifier: EUPL-1.2
+// p2d2: Wahl eines Teilgebiets im Editor, z. B. der Grabflur eines Friedhofs
+import BaseLayout from "../../../../layouts/BaseLayout.astro";
+import "../../../../styles/editor.css";
+import { ebenenHinweis, stufenText, type Stufe } from "@p2d2/core/navigation";
+import { ApiFehler } from "@p2d2/core/sitzungen";
+import { ladeGebiete } from "../../../../lib/editor/einheit";
+import { protokolliere } from "../../../../lib/editor/route";
+import { leseKontext } from "../../../../lib/editor/umgebung";
+import { getAllKommunen } from "../../../../utils/kommune-utils";
+import type { GebietswahlDaten } from "../../../../components/editor/gebietswahl";
+
+const { thema = "", gebietId = "" } = Astro.params;
+let daten: GebietswahlDaten | null = null;
+let stoerung = "";
+if (/^\d{1,9}$/.test(gebietId)) {
+  try {
+    const gefunden = await ladeGebiete(leseKontext(), thema, Number(gebietId));
+    const gebiet = gefunden?.zeilen.find((z) => z.gebiet.gebietId === Number(gebietId))!.gebiet;
+    const klasse = Astro.url.searchParams.get("klasse");
+    if (gefunden && gebiet) {
+      const kommune = (await getAllKommunen()).find((k) => k.wpName.normalize("NFC") === gefunden.wpName.normalize("NFC"));
+      daten = {
+        stufe: { gebiet, klasse: gebiet.klassen.some((k) => k.featureType === klasse) ? klasse : null },
+        zeilen: gefunden.zeilen,
+        ausdehnung: gefunden.ausdehnung,
+        projektion: kommune?.map?.projection ?? "EPSG:3857",
+      };
+    }
+  } catch (e) {
+    if (!(e instanceof ApiFehler)) throw e;
+    protokolliere("Gebietswahl", e);
+    stoerung = e.message;
+    Astro.response.status = e.status;
+  }
+}
+if (!daten && !stoerung) Astro.response.status = 404;
+const stufe: Stufe | undefined = daten?.stufe;
+const hinweis = daten && ebenenHinweis(daten.stufe, daten.zeilen.map((z) => z.gebiet).filter((g) => g.gebietId !== daten.stufe.gebiet.gebietId));
+---
+
+<BaseLayout title={stufe ? `${stufe.gebiet.bezeichnung} | p2d2` : "Editor | p2d2"} showFooter={false}>
+  <header slot="header" class="ed-kopf">
+    <a href="/" class="ed-marke"><img src="/images/logo.svg" alt="" /> p2d2</a>
+    {stufe && <h1>{stufenText(stufe)}</h1>}
+  </header>
+
+  {!daten && (
+    <div class="ed-leer">
+      <h1>{stoerung || "Dieses Gebiet gibt es nicht oder es ist nicht veröffentlicht."}</h1>
+      <p><a href="/" data-zurueck>Zur Startseite</a></p>
+    </div>
+  )}
+
+  {daten && (
+    <div id="ed-arbeitsbereich" class="ed-arbeitsbereich ed-wahlbereich">
+      <div id="ed-karte" class="ed-karte"></div>
+      <aside class="ed-seite" aria-label="Teilgebiete">
+        <h2 id="gw-hinweis" role="status">{hinweis}</h2>
+        <ul id="gw-liste" class="ed-gebiete"></ul>
+        <div class="ed-optionen" id="ed-hintergrund"></div>
+        <div class="ed-knoepfe"><a href="/" data-zurueck>Zurück</a></div>
+      </aside>
+      <dialog id="gw-frage" class="ed-dialog" aria-labelledby="gw-titel">
+        <form method="dialog">
+          <h2 id="gw-titel"></h2>
+          <p id="gw-text"></p>
+          <div class="ed-knoepfe" id="gw-schritte"></div>
+        </form>
+      </dialog>
+      <script type="application/json" id="gw-daten" set:html={JSON.stringify(daten).replaceAll("<", "\\u003c")} />
+    </div>
+  )}
+</BaseLayout>
+
+<script>
+  import { zeigeGebietswahl } from "../../../../components/editor/gebietswahl";
+  const daten = document.getElementById("gw-daten");
+  if (daten) zeigeGebietswahl(JSON.parse(daten.textContent!));
+</script>

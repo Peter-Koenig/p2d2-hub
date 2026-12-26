@@ -35,7 +35,7 @@ const MAP_VIEW = readJson("portal-config-p2d2.json").portalConfig.map.mapView;
 const OPTIONS = MAP_VIEW.options;
 const RESOLUTIONS: number[] = OPTIONS.map((o: any) => o.resolution);
 const LAYER_ID = "p2d2-geo-containers";
-const STAGE = (({ wfsBase, typeName, proxyPath }) => ({ wfsBase, typeName, proxyPath }))(
+const STAGE = (({ wfsBase, typeName, gebieteTypeName, proxyPath }) => ({ wfsBase, typeName, gebieteTypeName, proxyPath }))(
   servedJson("p2d2-editor-config.json").layers[LAYER_ID],
 );
 const kommune = (slug: string) => SELECTION.kommunen.find((k: any) => k.slug === slug);
@@ -54,7 +54,7 @@ const fc = (n: number) => ({
   features: Array.from({ length: n }, (_, i) => ({
     type: "Feature",
     id: `c.${i}`,
-    properties: { name: `f${i}` },
+    properties: { id: i, name: `f${i}` },
     geometry: { type: "Point", coordinates: [7, 51] },
   })),
 });
@@ -113,6 +113,10 @@ const makeWorld = (opts: Options = {}) => {
   const fetch = vi.fn(
     (url: string) => new Promise((res) => calls.push({ url, resolve: res })),
   );
+  // Die Abfrage des Bestands (vor den Containern) ist sofort beantwortet: keine Objekte.
+  const bestand: string[] = [];
+  const fetchBeide = (url: string) =>
+    decodeURIComponent(url).includes("typeName=gebiete&") ? (bestand.push(url), Promise.resolve({ ok: true, status: 200, json: async () => fc(0) })) : fetch(url);
   const source = new VectorSource();
   for (const m of ["setLoader", "refresh", "clear"] as const) {
     const orig = (source as any)[m].bind(source);
@@ -121,7 +125,7 @@ const makeWorld = (opts: Options = {}) => {
       return orig(...a);
     });
   }
-  const world: any = { view: makeView(viewCode, log), log, calls, fetch, source };
+  const world: any = { view: makeView(viewCode, log), log, calls, bestand, fetch, source };
   const map: any = {
     getView: () => world.view,
     ...(size ? { getSize: () => size } : {}),
@@ -171,7 +175,7 @@ const makeWorld = (opts: Options = {}) => {
     url: "./resources/p2d2-selection.json",
     stageUrl: "./resources/p2d2-editor-config.json",
     layerId: LAYER_ID,
-    fetch,
+    fetch: fetchBeide,
     getMap: () => map,
     transform,
     readFeatures: (json: any, p: any) => new GeoJSON().readFeatures(json, { dataProjection: "EPSG:4326", featureProjection: p }),
@@ -206,15 +210,19 @@ const makeWorld = (opts: Options = {}) => {
   };
   // Klick auf Kacheln wie in der Komponente.
   const click = (c: { kommuneSlug?: string; kategorieSlug?: string }) => actions.select(context, c);
-  const render = () => source.loadFeatures([-1e8, -1e8, 1e8, 1e8], 10, getProjection(world.view.code)!);
+  const render = async () => {
+    await flush();
+    source.loadFeatures([-1e8, -1e8, 1e8, 1e8], 10, getProjection(world.view.code)!);
+  };
   return Object.assign(world, { state, crsState, root, actions, context, click, render, alerts, debug, swapView });
 };
 
 describe("applySelection: Reihenfolge in focusKommune", () => {
-  it("Köln (gleiche Projektion): setLocalCrs, activateLocal, animate, Startansicht, Fokus, dann Loader", () => {
+  it("Köln (gleiche Projektion): setLocalCrs, activateLocal, animate, Startansicht, Fokus, dann Loader", async () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
+    await flush();
     expect(w.log).toEqual([
       "commit:setSelected",
       "dispatch:applySelection",
@@ -231,10 +239,15 @@ describe("applySelection: Reihenfolge in focusKommune", () => {
       "source.setLoader",
       "source.clear",
       "commit:setLayerStatus",
-      // zweiter Klick: gleiche Kommune, kein Fokus, ein Loader mit URL
+      // zweiter Klick: gleiche Kommune, kein Fokus, Layer leer bis zur Antwort des Bestands
       "commit:setSelected",
       "dispatch:applySelection",
       "commit:setAppliedSignature",
+      "source.setLoader",
+      "source.clear",
+      "commit:setLayerStatus",
+      // dann ein Loader mit URL
+      "commit:setStufe",
       "source.setLoader",
       "source.refresh",
       "source.clear", // ol refresh() = clear(true) + Neuladen beim Rendern
@@ -304,13 +317,14 @@ describe("applySelection: Reihenfolge in focusKommune", () => {
     expect(w.log.length).toBe(n);
   });
 
-  it("synchron trotz Promise-dispatch: nach select steht der Loader schon", () => {
+  it("nach select ist der Layer geleert; der Loader folgt auf die Abfrage des Bestands", async () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    // kein await: Wirkung von setLocalCrs/activateLocal/animate/setLoader liegt bereits vor
-    expect(w.state.layerStatus).toBe("loading");
-    w.render();
+    // kein await: Wirkung von setLocalCrs/activateLocal/animate liegt bereits vor
+    expect(w.state).toMatchObject({ layerStatus: "loading", stufe: null });
+    expect(w.bestand).toHaveLength(1);
+    await w.render();
     expect(w.calls.map((c: any) => c.url)).toEqual([urlFor("koeln", "friedhoefe")]);
   });
 });
@@ -320,8 +334,8 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
-    w.render();
+    await w.render();
+    await w.render();
     expect(w.fetch).toHaveBeenCalledTimes(1);
     expect(decodeURIComponent(w.calls[0].url)).toContain("wp_name%3D'de-K%C3%B6ln'%20AND%20container_type%3D'cemetery'%20AND%20osm_admin_level%3D8");
     w.calls[0].resolve({ ok: true, status: 200, json: async () => fc(3) });
@@ -330,13 +344,13 @@ describe("applySelection: Layer", () => {
     expect(w.source.getFeatures()).toHaveLength(3);
   });
 
-  it("Kommunenwechsel mit gewählter Kategorie: ein Loader-Aufruf mit der neuen Projektion", () => {
+  it("Kommunenwechsel mit gewählter Kategorie: ein Loader-Aufruf mit der neuen Projektion", async () => {
     const w = makeWorld();
     w.click({ kategorieSlug: "friedhoefe" });
     w.click({ kommuneSlug: "koeln" });
-    w.render();
+    await w.render();
     w.click({ kommuneSlug: "berlin" });
-    w.render();
+    await w.render();
     expect(w.calls.map((c: any) => c.url)).toEqual([urlFor("koeln", "friedhoefe"), urlFor("berlin", "friedhoefe")]);
     expect(w.debug.mock.calls.filter((c: any[]) => c[0] === "request").map((c: any[]) => c[1].projection)).toEqual([
       "EPSG:25832",
@@ -348,9 +362,9 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     w.click({ kategorieSlug: "baume" });
-    w.render();
+    await w.render();
     w.calls[1].resolve({ ok: true, status: 200, json: async () => fc(1) });
     await flush();
     w.calls[0].resolve({ ok: true, status: 200, json: async () => fc(7) });
@@ -363,7 +377,7 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     w.calls[0].resolve({ ok: true, status: 200, json: async () => fc(2) });
     await flush();
     w.click({ kategorieSlug: "friedhoefe" });
@@ -376,7 +390,7 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "kronshagen" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     w.calls[0].resolve({ ok: true, status: 200, json: async () => fc(0) });
     await flush();
     expect(w.state.layerStatus).toBe("empty");
@@ -387,7 +401,7 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     w.calls[0].resolve({ ok: false, status: 502, json: async () => ({}) });
     await flush();
     expect(w.state).toMatchObject({ layerStatus: "error", layerError: "HTTP 502", appliedSignature: null });
@@ -402,7 +416,7 @@ describe("applySelection: Layer", () => {
     // Abwählen und wieder anklicken (zweiter Klick hebt auf)
     w.click({ kategorieSlug: "friedhoefe" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     expect(w.calls).toHaveLength(2);
     w.calls[1].resolve({ ok: true, status: 200, json: async () => fc(2) });
     await flush();
@@ -413,23 +427,23 @@ describe("applySelection: Layer", () => {
     const w = makeWorld();
     const next = { kommuneSlug: "koeln", kategorieSlug: "friedhoefe", kommune: kommune("koeln"), kategorie: kategorie("friedhoefe") };
     w.actions.applySelection(w.context, next);
-    w.render();
+    await w.render();
     w.calls[0].resolve({ ok: false, status: 500, json: async () => ({}) });
     await flush();
     w.actions.applySelection(w.context, next);
-    w.render();
+    await w.render();
     expect(w.calls).toHaveLength(2);
   });
 });
 
 describe("applySelection: Fehler vor dem Laden", () => {
-  it("Stage-Werte fehlen: error mit dem Text aus loadStage, Alerting, kein Request", () => {
+  it("Stage-Werte fehlen: error mit dem Text aus loadStage, Alerting, kein Request", async () => {
     const w = makeWorld();
     w.state.stage = null;
     w.state.stageError = "p2d2-editor-config: layers.p2d2-geo-containers.proxyPath fehlt oder ist leer";
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     expect(w.fetch).not.toHaveBeenCalled();
     expect(w.state.layerStatus).toBe("error");
     expect(w.state.layerError).toBe(w.state.stageError);
@@ -443,11 +457,11 @@ describe("applySelection: Fehler vor dem Laden", () => {
     expect(w.alerts).toHaveLength(1);
   });
 
-  it("lokales CRS nicht setzbar: error, View bleibt, kein Zoom, Layer geleert, Fokus nicht gesetzt", () => {
+  it("lokales CRS nicht setzbar: error, View bleibt, kein Zoom, Layer geleert, Fokus nicht gesetzt", async () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
-    w.render();
+    await w.render();
     const bad = { ...kommune("bonn"), slug: "x", map: { ...kommune("bonn").map, projection: "EPSG:3857" } };
     const animations = w.view.animate.mock.calls.length;
     w.actions.applySelection(w.context, { kommuneSlug: "x", kategorieSlug: "friedhoefe", kommune: bad, kategorie: kategorie("friedhoefe") });
@@ -476,10 +490,11 @@ describe("applySelection: Fehler vor dem Laden", () => {
 });
 
 describe("Debug-Ausgabe", () => {
-  it("Signatur, URL, Fokus und View nach der Animation", () => {
+  it("Signatur, URL, Fokus und View nach der Animation", async () => {
     const w = makeWorld();
     w.click({ kommuneSlug: "koeln" });
     w.click({ kategorieSlug: "friedhoefe" });
+    await flush();
     const events = w.debug.mock.calls.map((c: any[]) => c[0]);
     expect(events).toEqual(["selection", "view", "focus", "selection", "load"]);
     const view = w.debug.mock.calls.find((c: any[]) => c[0] === "view")[1];

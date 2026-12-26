@@ -25,6 +25,88 @@
     "styleId": "p2d2_friedhof",
     "rules": [
       {
+        "conditions": {
+          "properties": {
+            "p2d2_rolle": "gebiet"
+          }
+        },
+        "style": {
+          "legendValue": "Gebiet mit Objekten",
+          "polygonStrokeColor": [
+            255,
+            105,
+            0,
+            1
+          ],
+          "polygonStrokeWidth": 2,
+          "polygonFillColor": [
+            255,
+            105,
+            0,
+            0.25
+          ],
+          "labelField": "p2d2_text",
+          "textFont": "bold 12px sans-serif",
+          "textScale": 1,
+          "textOffsetX": 0,
+          "textOffsetY": 0,
+          "textFillColor": [
+            17,
+            24,
+            39,
+            1
+          ],
+          "textStrokeColor": [
+            255,
+            255,
+            255,
+            0.9
+          ],
+          "textStrokeWidth": 3
+        }
+      },
+      {
+        "conditions": {
+          "properties": {
+            "p2d2_rolle": "leer"
+          }
+        },
+        "style": {
+          "legendValue": "Gebiet ohne Objekte",
+          "polygonStrokeColor": [
+            255,
+            105,
+            0,
+            1
+          ],
+          "polygonStrokeWidth": 2,
+          "polygonFillColor": [
+            255,
+            105,
+            0,
+            0.1
+          ],
+          "labelField": "p2d2_text",
+          "textFont": "11px sans-serif",
+          "textScale": 1,
+          "textOffsetX": 0,
+          "textOffsetY": 0,
+          "textFillColor": [
+            75,
+            85,
+            99,
+            1
+          ],
+          "textStrokeColor": [
+            255,
+            255,
+            255,
+            0.9
+          ],
+          "textStrokeWidth": 3
+        }
+      },
+      {
         "style": {
           "polygonStrokeColor": [
             255,

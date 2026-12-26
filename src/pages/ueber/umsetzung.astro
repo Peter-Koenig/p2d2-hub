@@ -7,7 +7,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
 <BaseLayout
   title="Umsetzung | p2d2"
-  description="Technische Architektur von p2d2: Editoren, Authentifizierung, Workflow und Deployment-Infrastruktur"
+  description="Technische Architektur von p2d2: Editor, Authentifizierung, Workflow und Deployment-Infrastruktur"
 >
   <main class="max-w-4xl mx-auto px-6 py-12 bg-white min-h-screen">
     <div
@@ -19,41 +19,43 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         Bearbeitung von Geodaten f&uuml;r die OpenStreetMap. Statt Dateien zu
         exportieren, um sie in Desktop-GIS zu bearbeiten, k&ouml;nnen Kommunen,
         Friedhofsverwaltungen und ehrenamtliche Mapper direkt im Browser
-        editieren, versionieren und in einen OSM-Export &uuml;berf&uuml;hren.
-        Das System ist vollst&auml;ndig auf Open-Source-Komponenten aufgebaut.
+        editieren und versionieren. Der Export gepr&uuml;fter Daten in die
+        OpenStreetMap ist geplant. Das System ist vollst&auml;ndig auf
+        Open-Source-Komponenten aufgebaut.
       </p>
 
-      <h2>Zwei Editoren, ein System</h2>
+      <h2>Ein Editor f&uuml;r alle Objekte</h2>
       <p>
-        p2d2 umfasst derzeit zwei Facheditoren, die auf demselben technischen
-        Fundament stehen. Der <strong>Grabflur-Editor</strong> bearbeitet die
-        Polygone ganzer Grabfelder. Der Nutzer klickt auf einen Friedhof, die
-        Karte zoomt heran, und mit einem Doppelklick auf eine Grabflur
-        &ouml;ffnet sich der Editier-Modus. Der Grabflur-Editor ist sehr weitgehend
-        umgesetzt und steht kurz vor dem produktiven Einsatz.
+        p2d2 hat einen gemeinsamen Editor f&uuml;r alle Objektarten. Er ersetzt
+        den fr&uuml;heren Grabflur-Editor und den fr&uuml;heren Feature-Editor.
+        Heute bearbeitet er Grabflure, Gr&auml;ber, Fahrradst&auml;nder und
+        Fahnenmasten. Jede Objektart ist als Klasse beschrieben: Geometrie,
+        Werkzeuge, Angaben im Formular und die Zuordnung zu OSM-Tags. Eine neue
+        Art wie Baumscheiben oder Laternen braucht deshalb vor allem eine solche
+        Beschreibung und keinen eigenen Editor.
       </p>
       <p>
-        Der <strong>Feature-Editor</strong> bearbeitet einzelne georeferenzierte
-        Objekte innerhalb einer solchen Fl&auml;che - zum Beispiel
-        Grabstellen innerhalb einer Grabflur, aber k&uuml;nftig auch Baumscheiben
-        innerhalb eines Stadtbezirks oder Laternen innerhalb eines
-        Stra&szlig;enzugs. Der Name &bdquo;Feature&ldquo; ist bewusst gew&auml;hlt:
-        Die Architektur ist offen f&uuml;r beliebige Objekttypen, nicht nur f&uuml;r
-        Gr&auml;ber. Der Feature-Editor war die Basis des Grabflur-Editors und wurde
-        zugunsten des Grabflur-Editors etwas zurück gestellt und wird nach der
-        Fertigstellung des Grabflur-Editors an dessen Entwicklungsstand angepasst.
+        Der Weg in den Editor f&uuml;hrt &uuml;ber die Hauptkarte. Dort geht es
+        Ebene f&uuml;r Ebene von der Kommune bis zur
+        <strong>Arbeitseinheit</strong>, zum Beispiel einer Grabflur mit ihren
+        Gr&auml;bern. Sind es viele Objekte, ist ein Gebiet in kleinere
+        Einheiten aufgeteilt. Jede Einheit &ouml;ffnet sich in einem eigenen
+        Fenster.
       </p>
       <p>
-        Beide Editoren nutzen <strong>OpenLayers</strong> als Kartenbibliothek
-        und kommunizieren per WFS-T (transaktionaler Web Feature Service) mit
-        dem GeoServer. Die Geometrien werden clientseitig als GeoJSON gehalten,
-        serverseitig in GML konvertiert und &uuml;ber eine WFS-Transaction an den
-        GeoServer gesendet. Für Zwischenspeicherungen (Snapshots) einer Editier-
-        Session werden differenzielle Geo-JSON Objekte direkt in die Datenbank
-        (Server-seitige Zugriffskontrolle) geschrieben, so dass bei einem
-        Verbindungsabbruch nach Time-Out ein Hintergrund-Prozess die einzelnen
-        Snapshots wieder zusammen setzen und als eine Version abspeichern kann,
-        die bei einer erneuten Editier-Vorgang als Version angeboten wird.
+        Viele Kommunen kennen ihre Gr&auml;ber, aber nicht deren genaue Lage.
+        Solche Objekte liegen im Editor als <strong>virtueller Stapel</strong>
+        in der Mitte ihres Gebiets. Von dort werden sie einzeln an ihren Platz
+        gezogen und gedreht. Zur Orientierung dienen Luftbild, basemap.de,
+        Friedhofsplan und OpenStreetMap; zwei dieser Karten lassen sich mit
+        einstellbarer Deckkraft &uuml;bereinanderlegen.
+      </p>
+      <p>
+        Der Editor nutzt <strong>OpenLayers</strong> als Kartenbibliothek. Der
+        Browser h&auml;lt die Geometrien als GeoJSON und schickt sie an den
+        Server von p2d2. Dieser wandelt sie in GML um und schreibt sie per WFS-T
+        (transaktionaler Web Feature Service) in den GeoServer. Das gilt auch
+        f&uuml;r die Zwischenst&auml;nde einer laufenden Bearbeitung.
       </p>
 
       <h2>Authentifizierung und Berechtigungen</h2>
@@ -99,27 +101,36 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       </p>
       <ol>
         <li>
-          Der Nutzer klickt auf eine Grabflur und &ouml;ffnet eine
-          Bearbeitungssitzung. Der Server legt einen Sitzungseintrag an, setzt
-          eine Sperre auf den gesamten Friedhof (eine aktive Sitzung pro
-          Friedhof) und reserviert die n&auml;chste Versionsnummer.
+          Der Nutzer w&auml;hlt eine Arbeitseinheit und &ouml;ffnet eine
+          Bearbeitungssitzung. Der Server legt einen Sitzungseintrag an und
+          sperrt diese Einheit f&uuml;r andere. Ausgangspunkt ist die neueste
+          Version, eine &auml;ltere Version oder der Import.
         </li>
         <li>
-          Der Nutzer bearbeitet Geometrien &uuml;ber OpenLayers. &Auml;nderungen
-          werden clientseitig gesammelt, aber noch nicht persistiert.
+          Der Nutzer bearbeitet Geometrien und Angaben. Jede &Auml;nderung wird
+          sofort im Browser zwischengespeichert und etwa jede Minute als Entwurf
+          auf dem Server gesichert. Nach einem Absturz lassen sich beide
+          St&auml;nde wieder zusammenf&uuml;hren.
         </li>
         <li>
-          Der Nutzer speichert die &Auml;nderungen. Der Server sendet jede
-          ge&auml;nderte Geometrie per WFS-T an den GeoServer, ein
-          Datenbank-Trigger sorgt daf&uuml;r, dass alle unver&auml;nderten
-          Objekte desselben Friedhofs automatisch in dieselbe Version
-          &uuml;bernommen werden, und die Sitzung wird geschlossen.
+          Der Nutzer schlie&szlig;t die Bearbeitung ab. Der Server sendet die
+          ge&auml;nderten Objekte in einem WFS-T-Vorgang an den GeoServer. Die
+          Datenbank &uuml;bernimmt alle unver&auml;nderten Objekte der Einheit
+          in dieselbe Version und beendet die Sitzung.
         </li>
       </ol>
       <p>
-        Versucht ein zweiter Nutzer, denselben Friedhof zu bearbeiten, erh&auml;lt
-        er eine verst&auml;ndliche Meldung - kein technischer Fehler,
-        sondern ein erwarteter Zustand.
+        Eine Version kann ohne Freigabe gespeichert werden oder in die
+        Pr&uuml;fung gehen. Bleibt eine Sitzung ohne Aktivit&auml;t, l&auml;uft
+        sie ab: nach 15 Minuten im offenen Modus, nach 30 Minuten f&uuml;r die
+        Verwaltung. Ein regelm&auml;&szlig;iger Hintergrundprozess speichert die
+        gesicherten &Auml;nderungen dann als Version ohne Freigabe und gibt die
+        Einheit wieder frei.
+      </p>
+      <p>
+        Versucht ein zweiter Nutzer, dieselbe Arbeitseinheit zu bearbeiten,
+        erh&auml;lt er eine verst&auml;ndliche Meldung - kein technischer
+        Fehler, sondern ein erwarteter Zustand.
       </p>
 
       <h3>Datenmodell</h3>
@@ -165,22 +176,29 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
       <h2>Mobilnutzung</h2>
       <p>
-        Die Editor-Oberfl&auml;che wird derzeit f&uuml;r mobile Ger&auml;te
-        optimiert. Die Arbeiten laufen aktiv und betreffen sowohl den Grabflur-
-        als auch den Feature-Editor. Im Fokus stehen Touch-Interaktion
-        (Verschieben, Pinch-Zoom, Punktbearbeitung) und responsive Layouts
-        f&uuml;r Werkzeugleiste und Bedienelemente auf kleinen Bildschirmen.
+        Der Editor ist f&uuml;r PCs entwickelt, passt sein Layout aber an kleine
+        Bildschirme an: Die Werkzeuge stehen dann als Leiste &uuml;ber der
+        Karte, Angaben und Karteneinstellungen darunter. Alle Werkzeuge sind
+        auch &uuml;ber Kn&ouml;pfe erreichbar, sodass keine Tastatur n&ouml;tig
+        ist. Die Bedienung mit dem Finger wird auf Tablets und Smartphones noch
+        erprobt und verbessert.
       </p>
 
       <h2>Ausblick</h2>
       <ul>
         <li>
-          <strong>Feature-Editor</strong> - Die Editor-Oberfl&auml;che
-          wird fertiggestellt, das Datenmodell ist bereits angelegt.
+          <strong>Qualit&auml;tssicherung</strong> - Die Oberfl&auml;che
+          f&uuml;r die Pr&uuml;fung in zwei Stufen: zuerst intern, danach mit
+          der &ouml;rtlichen OSM-Gruppe und einer uMap. Das Datenmodell ist
+          bereits angelegt.
         </li>
         <li>
           <strong>OSM-Export</strong> - Gepr&uuml;fte und freigegebene
           Daten nach OpenStreetMap exportieren.
+        </li>
+        <li>
+          <strong>R&uuml;ckmeldung an die Kommune</strong> - Verbesserungen als
+          Datenfeed zur&uuml;ckgeben.
         </li>
         <li>
           <strong>Weitere Kategorien</strong> - Baumscheiben,
