@@ -187,7 +187,7 @@ const WERKZEUGE = [
               </label>
               {Astro.locals.user.erklaerung !== ERKLAERUNG_FASSUNG && (
                 <label class="ed-haken ed-erklaerung">
-                  <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} required autocomplete="off" />
+                  <input type="checkbox" name="erklaerung" value={ERKLAERUNG_FASSUNG} checked={!Astro.locals.user.isAnonymous} required autocomplete="off" />
                   <span>
                     Ich bin damit einverstanden, dass meine Änderungen nach der Veröffentlichung in{" "}
                     <a href={ERKLAERUNG_LINKS.osm} target="_blank" rel="noopener">OpenStreetMap</a> unter der{" "}

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 // @p2d2/core — Erklärung zur Lizenz der eigenen Änderungen, vor jeder Sitzung
 //
-// Ohne Konto wird sie bei der Wahl des Ausgangsstands bestätigt. Mit Konto steht
-// sie einmalig im Profil (Keycloak-Attribut p2d2.beitragserklaerung) und kommt
-// mit der Anmeldung; dann entfällt die Frage. Die Sitzung hält Fassung und
-// Herkunft fest.
+// Sie wird bei der Wahl des Ausgangsstands bestätigt; mit Konto ist das Häkchen
+// schon gesetzt. Steht sie im Profil (Keycloak-Attribut p2d2.beitragserklaerung),
+// kommt sie mit der Anmeldung und die Frage entfällt. Die Sitzung hält Fassung
+// und Herkunft fest.
 //
 // Ändert sich der Text, braucht er eine neue Fassung: hier und im Skript
 // keycloak-beitragserklaerung.sh (Repository civitas_einrichtung). Bestätigungen
